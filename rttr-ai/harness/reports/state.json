@@ -1,0 +1,22 @@
+{
+  "gen": 40,
+  "best_fit": -0.40520787499999994,
+  "best_params": {
+    "econInterval": 40,
+    "expandInterval": 80,
+    "militaryInterval": 496,
+    "scoutInterval": 584,
+    "settingsInterval": 1437,
+    "roadOptInterval": 615,
+    "milSpacing": 3,
+    "attackMinSoldiers": 5,
+    "attackFractionPct": 30,
+    "placeResourceWeight": 20,
+    "placeDistanceBase": 234,
+    "mil0": 8,
+    "mil1": 4,
+    "mil2": 5,
+    "mil3": 8
+  },
+  "baseline": -6.77415
+}

@@ -1,0 +1,71 @@
+Baseline (Defaults) fitness=-30.383 (Kampf-Saaten [11, 22, 33, 44], Econ ALASKA.SWD@40000 [11, 33])
+gen   1/40  gen_best=-19.089  gen_mean=-26.462  best=-30.383  sigma=0.206  runs=102  82s
+  >> neuer Bester: fitness=-18.851 (Kampf+Econ, breite Saaten) -> best_mixed.aiparams
+gen   2/40  gen_best=-17.511  gen_mean=-27.530  best=-18.851  sigma=0.200  runs=186  152s
+gen   3/40  gen_best=-16.927  gen_mean=-28.741  best=-18.851  sigma=0.196  runs=270  223s
+gen   4/40  gen_best=-10.385  gen_mean=-24.791  best=-18.851  sigma=0.173  runs=354  294s
+gen   5/40  gen_best=-12.708  gen_mean=-24.277  best=-18.851  sigma=0.180  runs=438  372s
+  >> neuer Bester: fitness=-16.898 (Kampf+Econ, breite Saaten) -> best_mixed.aiparams
+gen   6/40  gen_best=-14.405  gen_mean=-25.665  best=-16.898  sigma=0.177  runs=522  447s
+gen   7/40  gen_best=-12.659  gen_mean=-27.194  best=-16.898  sigma=0.172  runs=606  521s
+gen   8/40  gen_best=-19.852  gen_mean=-27.018  best=-16.898  sigma=0.171  runs=678  587s
+gen   9/40  gen_best=-22.723  gen_mean=-29.275  best=-16.898  sigma=0.154  runs=750  646s
+gen  10/40  gen_best=-13.671  gen_mean=-26.908  best=-16.898  sigma=0.153  runs=834  720s
+gen  11/40  gen_best=-21.277  gen_mean=-26.804  best=-16.898  sigma=0.140  runs=906  785s
+gen  12/40  gen_best=-18.952  gen_mean=-28.983  best=-16.898  sigma=0.151  runs=978  857s
+gen  13/40  gen_best=-18.919  gen_mean=-29.709  best=-16.898  sigma=0.143  runs=1050  924s
+gen  14/40  gen_best=-16.208  gen_mean=-26.616  best=-16.898  sigma=0.129  runs=1134  993s
+gen  15/40  gen_best=-16.922  gen_mean=-25.159  best=-16.898  sigma=0.124  runs=1206  1059s
+gen  16/40  gen_best=-17.564  gen_mean=-25.126  best=-16.898  sigma=0.105  runs=1278  1124s
+gen  17/40  gen_best=-15.869  gen_mean=-25.528  best=-16.898  sigma=0.114  runs=1362  1189s
+gen  18/40  gen_best=-16.877  gen_mean=-26.047  best=-16.898  sigma=0.121  runs=1446  1251s
+gen  19/40  gen_best=-17.812  gen_mean=-27.581  best=-16.898  sigma=0.100  runs=1518  1309s
+gen  20/40  gen_best=-10.719  gen_mean=-22.735  best=-16.898  sigma=0.120  runs=1602  1372s
+gen  21/40  gen_best=-22.700  gen_mean=-26.386  best=-16.898  sigma=0.128  runs=1674  1422s
+gen  22/40  gen_best=-14.265  gen_mean=-27.997  best=-16.898  sigma=0.136  runs=1758  1485s
+gen  23/40  gen_best=-21.951  gen_mean=-30.699  best=-16.898  sigma=0.143  runs=1830  1542s
+gen  24/40  gen_best=-11.997  gen_mean=-22.500  best=-16.898  sigma=0.146  runs=1914  1600s
+gen  25/40  gen_best=-19.328  gen_mean=-28.421  best=-16.898  sigma=0.158  runs=1986  1647s
+gen  26/40  gen_best=-20.678  gen_mean=-28.607  best=-16.898  sigma=0.149  runs=2058  1698s
+gen  27/40  gen_best=-19.053  gen_mean=-28.880  best=-16.898  sigma=0.158  runs=2130  1748s
+gen  28/40  gen_best=-17.654  gen_mean=-26.838  best=-16.898  sigma=0.156  runs=2202  1799s
+gen  29/40  gen_best=-13.830  gen_mean=-27.511  best=-16.898  sigma=0.150  runs=2286  1853s
+gen  30/40  gen_best=-15.200  gen_mean=-26.103  best=-16.898  sigma=0.151  runs=2370  1916s
+gen  31/40  gen_best=-19.256  gen_mean=-30.726  best=-16.898  sigma=0.172  runs=2442  1976s
+gen  32/40  gen_best=-17.274  gen_mean=-25.752  best=-16.898  sigma=0.162  runs=2514  2030s
+  >> neuer Bester: fitness=-13.328 (Kampf+Econ, breite Saaten) -> best_mixed.aiparams
+gen  33/40  gen_best=-9.328  gen_mean=-24.240  best=-13.328  sigma=0.147  runs=2598  2092s
+gen  34/40  gen_best=-19.202  gen_mean=-29.923  best=-13.328  sigma=0.137  runs=2670  2145s
+gen  35/40  gen_best=-15.093  gen_mean=-28.107  best=-13.328  sigma=0.153  runs=2742  2209s
+gen  36/40  gen_best=-18.596  gen_mean=-25.916  best=-13.328  sigma=0.160  runs=2814  2270s
+gen  37/40  gen_best=-20.719  gen_mean=-27.128  best=-13.328  sigma=0.145  runs=2886  2328s
+gen  38/40  gen_best=-14.324  gen_mean=-28.732  best=-13.328  sigma=0.137  runs=2958  2394s
+gen  39/40  gen_best=-13.379  gen_mean=-28.928  best=-13.328  sigma=0.135  runs=3030  2459s
+gen  40/40  gen_best=-18.940  gen_mean=-30.724  best=-13.328  sigma=0.145  runs=3102  2517s
+
+==== FERTIG ====
+Baseline parity = -30.383
+Bester   parity = -13.328   (Verbesserung +17.055)
+Beste Parameter -> best_mixed.aiparams
+{
+  "econInterval": 93,
+  "expandInterval": 98,
+  "militaryInterval": 422,
+  "scoutInterval": 669,
+  "settingsInterval": 855,
+  "roadOptInterval": 672,
+  "expandPerTick": 4,
+  "milSpacing": 5,
+  "attackMinSoldiers": 8,
+  "attackFractionPct": 33,
+  "placeResourceWeight": 15,
+  "placeDistanceBase": 253,
+  "mil0": 8,
+  "mil1": 4,
+  "mil2": 3,
+  "mil3": 8,
+  "mil4": 5,
+  "mil5": 3,
+  "mil6": 7,
+  "mil7": 8
+}

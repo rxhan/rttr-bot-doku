@@ -1,0 +1,65 @@
+Baseline (Defaults) parity=-6.774 über Saaten [11, 22, 33, 44]
+gen   1/40  gen_best=-4.310  gen_mean=-9.534  best=-6.774  sigma=0.211  runs=68  56s
+gen   2/40  gen_best=-7.651  gen_mean=-9.728  best=-6.774  sigma=0.224  runs=116  106s
+  >> neuer Bester: parity=-3.717 (über 8 Saaten) -> best.aiparams
+gen   3/40  gen_best=-0.586  gen_mean=-9.740  best=-3.717  sigma=0.200  runs=172  165s
+gen   4/40  gen_best=-3.013  gen_mean=-9.428  best=-3.717  sigma=0.192  runs=228  232s
+gen   5/40  gen_best=-0.667  gen_mean=-7.862  best=-3.717  sigma=0.212  runs=284  292s
+gen   6/40  gen_best=-1.462  gen_mean=-9.991  best=-3.717  sigma=0.217  runs=340  346s
+  >> neuer Bester: parity=-0.405 (über 8 Saaten) -> best.aiparams
+gen   7/40  gen_best=-2.658  gen_mean=-8.302  best=-0.405  sigma=0.201  runs=396  401s
+gen   8/40  gen_best=+2.309  gen_mean=-7.269  best=-0.405  sigma=0.219  runs=452  452s
+gen   9/40  gen_best=-2.750  gen_mean=-7.042  best=-0.405  sigma=0.207  runs=500  500s
+gen  10/40  gen_best=-3.579  gen_mean=-7.543  best=-0.405  sigma=0.241  runs=548  548s
+gen  11/40  gen_best=-4.163  gen_mean=-8.930  best=-0.405  sigma=0.233  runs=596  589s
+gen  12/40  gen_best=-3.250  gen_mean=-8.878  best=-0.405  sigma=0.220  runs=644  632s
+gen  13/40  gen_best=-6.843  gen_mean=-8.929  best=-0.405  sigma=0.204  runs=692  671s
+gen  14/40  gen_best=-0.839  gen_mean=-7.591  best=-0.405  sigma=0.170  runs=740  714s
+gen  15/40  gen_best=-7.756  gen_mean=-9.676  best=-0.405  sigma=0.134  runs=788  756s
+gen  16/40  gen_best=+3.341  gen_mean=-7.716  best=-0.405  sigma=0.146  runs=844  802s
+gen  17/40  gen_best=-3.577  gen_mean=-8.306  best=-0.405  sigma=0.129  runs=892  841s
+gen  18/40  gen_best=-2.302  gen_mean=-7.182  best=-0.405  sigma=0.131  runs=940  881s
+gen  19/40  gen_best=-3.403  gen_mean=-9.355  best=-0.405  sigma=0.145  runs=988  922s
+gen  20/40  gen_best=-5.820  gen_mean=-9.473  best=-0.405  sigma=0.147  runs=1036  961s
+gen  21/40  gen_best=-1.491  gen_mean=-8.465  best=-0.405  sigma=0.154  runs=1084  1015s
+gen  22/40  gen_best=-5.952  gen_mean=-9.786  best=-0.405  sigma=0.168  runs=1132  1057s
+gen  23/40  gen_best=-2.785  gen_mean=-9.043  best=-0.405  sigma=0.184  runs=1180  1095s
+gen  24/40  gen_best=-2.696  gen_mean=-8.877  best=-0.405  sigma=0.175  runs=1228  1131s
+gen  25/40  gen_best=-0.912  gen_mean=-7.794  best=-0.405  sigma=0.184  runs=1276  1167s
+gen  26/40  gen_best=+4.737  gen_mean=-8.450  best=-0.405  sigma=0.193  runs=1332  1209s
+gen  27/40  gen_best=-4.880  gen_mean=-8.587  best=-0.405  sigma=0.206  runs=1380  1250s
+gen  28/40  gen_best=-4.042  gen_mean=-8.601  best=-0.405  sigma=0.206  runs=1428  1286s
+gen  29/40  gen_best=-5.038  gen_mean=-9.253  best=-0.405  sigma=0.199  runs=1476  1320s
+gen  30/40  gen_best=-0.990  gen_mean=-6.982  best=-0.405  sigma=0.216  runs=1524  1356s
+gen  31/40  gen_best=-5.392  gen_mean=-8.576  best=-0.405  sigma=0.225  runs=1572  1393s
+gen  32/40  gen_best=-4.635  gen_mean=-8.641  best=-0.405  sigma=0.224  runs=1620  1429s
+gen  33/40  gen_best=-4.754  gen_mean=-7.590  best=-0.405  sigma=0.206  runs=1668  1467s
+gen  34/40  gen_best=-4.917  gen_mean=-9.213  best=-0.405  sigma=0.226  runs=1716  1503s
+gen  35/40  gen_best=-5.590  gen_mean=-9.319  best=-0.405  sigma=0.220  runs=1764  1539s
+gen  36/40  gen_best=-6.305  gen_mean=-8.779  best=-0.405  sigma=0.231  runs=1812  1573s
+gen  37/40  gen_best=-4.036  gen_mean=-9.506  best=-0.405  sigma=0.236  runs=1860  1612s
+gen  38/40  gen_best=-2.700  gen_mean=-8.214  best=-0.405  sigma=0.255  runs=1908  1649s
+gen  39/40  gen_best=-2.748  gen_mean=-6.961  best=-0.405  sigma=0.274  runs=1956  1690s
+gen  40/40  gen_best=-7.341  gen_mean=-9.861  best=-0.405  sigma=0.251  runs=2004  1739s
+
+==== FERTIG ====
+Baseline parity = -6.774
+Bester   parity = -0.405   (Verbesserung +6.369)
+Beste Parameter -> best.aiparams
+{
+  "econInterval": 40,
+  "expandInterval": 80,
+  "militaryInterval": 496,
+  "scoutInterval": 584,
+  "settingsInterval": 1437,
+  "roadOptInterval": 615,
+  "milSpacing": 3,
+  "attackMinSoldiers": 5,
+  "attackFractionPct": 30,
+  "placeResourceWeight": 20,
+  "placeDistanceBase": 234,
+  "mil0": 8,
+  "mil1": 4,
+  "mil2": 5,
+  "mil3": 8
+}
