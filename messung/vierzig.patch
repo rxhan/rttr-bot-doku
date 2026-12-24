@@ -1,5 +1,5 @@
 diff --git a/libs/s25main/ai/advai/AIParams.h b/libs/s25main/ai/advai/AIParams.h
-index 584c34b..c717d0e 100644
+index 584c34b..924fa9a 100644
 --- a/libs/s25main/ai/advai/AIParams.h
 +++ b/libs/s25main/ai/advai/AIParams.h
 @@ -193,9 +193,8 @@ struct AIParams
@@ -10,7 +10,7 @@ index 584c34b..c717d0e 100644
 -    // 1 = überall, 0 = nur in Kolonien
 -    int milRuleCheck = 0;
 +    // Mit weniger unverplanten Brettern auf die Baustelle neben dem besten Platz warten, statt woanders zu bauen
-+    int boardsForMoreFronts = 100;
++    int boardsForMoreFronts = 40;
  
      // Zusammenspiel mit Verbündeten, je 1 = an (Default), 0 = aus (für A/B-Messung)
      // "teamTrade0", "teamAttack0", ... gelten für einen einzelnen Spieler.
@@ -31,7 +31,7 @@ index 584c34b..c717d0e 100644
          getI("teamAttack", p.teamAttack);
          p.playerTeamTrade.fill(p.teamTrade);
 diff --git a/libs/s25main/ai/advai/AdvancedAIPlayer.cpp b/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
-index 97a5b7a..340248e 100644
+index 97a5b7a..a23d831 100644
 --- a/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
 +++ b/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
 @@ -3132,13 +3132,12 @@ void AdvancedAIPlayer::concentrateSoldiers()
@@ -91,20 +91,7 @@ index 97a5b7a..340248e 100644
              // Der Platz an der Lücke zählt, auch wenn die Straße dorthin lang wird
              // aufgeschobene Anbindung (korrekt, ohne Konflikte)
              if(placeAt(bt, c.second, false, isNearGap(c.second) ? kLongConnectRadius : kConnectRadius))
-@@ -4370,6 +4375,12 @@ void AdvancedAIPlayer::adjustToolProduction()
-     const bool crucibleFirst = P.toolPlan != 0 && mintNeedsCrucible();
-     if(crucibleFirst)
-         demand[Tool::Crucible] = std::max(demand[Tool::Crucible], 1);
-+    if(numShipsHidingCoast() > 0)
-+    {
-+        const int missingScouts =
-+          static_cast<int>(ggs.getNumScoutsExpedition() * aii.getNumShips()) - stock(Job::Scout) - stock(GoodType::Bow);
-+        demand[Tool::Bow] = std::max(demand[Tool::Bow], missingScouts);
-+    }
-     if(P.toolPlan != 0)
-         limitToolDemand(demand);
-     int toolPressure = 0;
-@@ -4769,6 +4780,15 @@ bool AdvancedAIPlayer::isKnownUnreachable(MapPoint pt) const
+@@ -4769,6 +4774,15 @@ bool AdvancedAIPlayer::isKnownUnreachable(MapPoint pt) const
      return it != unreachableSites_.end() && currentGF_ - it->second < kRetryAfter;
  }
  
@@ -121,7 +108,7 @@ index 97a5b7a..340248e 100644
  {
      return std::any_of(pendingSites_.begin(), pendingSites_.end(),
 diff --git a/libs/s25main/ai/advai/AdvancedAIPlayer.h b/libs/s25main/ai/advai/AdvancedAIPlayer.h
-index 2175f1d..d00d6ee 100644
+index 2175f1d..c42557e 100644
 --- a/libs/s25main/ai/advai/AdvancedAIPlayer.h
 +++ b/libs/s25main/ai/advai/AdvancedAIPlayer.h
 @@ -277,6 +277,7 @@ private:
@@ -141,16 +128,7 @@ index 2175f1d..d00d6ee 100644
      bool isFreeHarborSpot(HarborId harborId) const;
      bool buildOnHarborSpot();
      bool buildShipyardNearHarbor();
-@@ -559,6 +562,8 @@ private:
-     };
-     /// Lohnendster freier Hafenplatz, den ein Schiff von hier erreicht, auch über Zwischenstopps
-     ColonyTarget bestColony(HarborId start, MapPoint startPos) const;
-+    /// Untätige Schiffe vor fremden Häfen, die dort die Erkundung verhindern
-+    unsigned numShipsHidingCoast() const;
-     /// Erkundungsschiff losschicken: Angreifbar ist nur, was man sieht
-     void scoutEnemyCoast();
-     /// Ob nur noch Schiffe die Partie gewinnen können
-@@ -589,6 +594,8 @@ private:
+@@ -589,6 +592,8 @@ private:
      /// Beauftragte Baustellen, die es in der Welt noch nicht gibt: Befehle wirken erst
      /// am nächsten Netzwerk-Frame, bis dahin würde alles doppelt gebaut und bezahlt.
      int countPendingSites(BuildingType bt) const;
@@ -173,7 +151,7 @@ index 94c0bb3..6129ddc 100644
          const std::vector<MapPoint> area = collectPoints(pt, kClaimRadius);
          const auto landGain = std::count_if(area.begin(), area.end(), [&](MapPoint n) {
 diff --git a/libs/s25main/ai/advai/AdvancedAIPlayerSea.cpp b/libs/s25main/ai/advai/AdvancedAIPlayerSea.cpp
-index eb6a66b..3c71e64 100644
+index eb6a66b..8a7b44e 100644
 --- a/libs/s25main/ai/advai/AdvancedAIPlayerSea.cpp
 +++ b/libs/s25main/ai/advai/AdvancedAIPlayerSea.cpp
 @@ -191,6 +191,18 @@ bool AdvancedAIPlayer::fightsFromHarbors() const
@@ -210,33 +188,3 @@ index eb6a66b..3c71e64 100644
      }
      // Wo schon ein Hafen in der Nähe steht oder das Land zu Fuß zu haben ist, lohnt sich keine Kolonie
      if(onSameLand(spot, startPositions_[playerId])
-@@ -758,13 +776,28 @@ bool AdvancedAIPlayer::isDecidedAtSea() const
-     return 2 * static_cast<std::size_t>(numAcrossSea) > usefulHarbors_.size() && isSuperior();
- }
- 
-+unsigned AdvancedAIPlayer::numShipsHidingCoast() const
-+{
-+    // Nach einem Angriff bleiben Schiffe vor der fremden Küste liegen. Der Hafenplatz ist dann sichtbar, deshalb
-+    // fährt kein Erkunder mehr hin, aber die Gebäude dahinter sehen sie nicht. Neue Aufträge holen sie zurück
-+    return static_cast<unsigned>(std::count_if(aii.getShips().begin(), aii.getShips().end(), [&](const noShip* ship) {
-+        return ship->isIdling() && helpers::containsIf(usefulHarbors_, [&](const HarborId harborId) {
-+                   const MapPoint spot = gwb.getHarborPoint(harborId);
-+                   return gwb.calcDistance(ship->getPos(), spot) <= VISUALRANGE_SHIP && !aii.isOwnTerritory(spot);
-+               });
-+    }));
-+}
-+
- void AdvancedAIPlayer::scoutEnemyCoast()
- {
-     // Entscheidet sich die Partie an Land, wird nur nebenbei gespäht
-     const bool isThorough = isDecidedAtSea();
-     // Ein Schiff kommt nur an wenigen Häfen vorbei, dann geht ihm die Reichweite aus
-     constexpr unsigned kShipsPerScout = 4;
--    const auto maxExploring = isThorough ? std::max(1u, aii.getNumShips() / kShipsPerScout) : 1u;
-+    // Den Auftrag bekommt das nächste Schiff: Erst wenn alle anderen fahren, kommt auch das liegende zurück
-+    const auto maxExploring = numShipsHidingCoast() > 0 ? aii.getNumShips() :
-+                              isThorough                ? std::max(1u, aii.getNumShips() / kShipsPerScout) :
-+                                                          1u;
-     const auto numExploring = std::count_if(aii.getShips().begin(), aii.getShips().end(),
-                                             [](const noShip* ship) { return ship->isOnExplorationExpedition(); });
-     if(currentGF_ < nextSeaAttackGF_ || aii.getNumShips() == 0
