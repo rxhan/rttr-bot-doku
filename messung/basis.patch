@@ -1,0 +1,13 @@
+diff --git a/libs/s25main/ai/advai/AdvancedAIPlayerSea.cpp b/libs/s25main/ai/advai/AdvancedAIPlayerSea.cpp
+index 8a7b44e..cdcb55b 100644
+--- a/libs/s25main/ai/advai/AdvancedAIPlayerSea.cpp
++++ b/libs/s25main/ai/advai/AdvancedAIPlayerSea.cpp
+@@ -767,7 +767,7 @@ void AdvancedAIPlayer::joinGarrisonNetworks(const nobHarborBuilding& harbor)
+ 
+ bool AdvancedAIPlayer::isDecidedAtSea() const
+ {
+-    if(hasEnemyOnlyBySea())
++    if(hasEnemyOnlyBySea() || fightsFromHarbors())
+         return true;
+     // Bei vielen Inseln behält ein geschlagener Gegner dort Häfen, die nur per Schiff zu finden sind
+     const auto numAcrossSea = std::count_if(usefulHarbors_.begin(), usefulHarbors_.end(), [&](const HarborId harborId) {
