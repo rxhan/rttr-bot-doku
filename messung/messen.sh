@@ -1,7 +1,7 @@
 #!/bin/bash
-# messen.sh bauen COMMIT            baut "basis" (COMMIT + basis.patch) und "neu" (zusätzlich neu.patch)
-# messen.sh spielen NAME "SAATEN" "KARTEN" STARTWAREN PARALLEL
-# messen.sh auswerten NAME          vergleicht basis mit neu
+# messen.sh bauen COMMIT "FASSUNGEN"   baut je Fassung COMMIT + FASSUNG.patch, "master" ohne Patch
+# messen.sh spielen NAME "FASSUNGEN" "SAATEN" "KARTEN" STARTWAREN PARALLEL
+# messen.sh auswerten NAME A B         vergleicht zwei Fassungen
 # Alles liegt unter $HOME/mess-rr2w1v
 set -eu
 kit=$(cd "$(dirname "$0")" && pwd)
@@ -13,10 +13,9 @@ bauen)
     [ -d src ] || git clone -q --recursive https://github.com/rxhan/s25client.git src
     cd src
     git fetch -q origin "$2" && git checkout -q -f "$2" && git submodule update -q --init --recursive
-    for v in basis neu; do
+    for v in $3; do
         git checkout -q -f -- libs
-        git apply "$kit/basis.patch"
-        [ $v = basis ] || git apply "$kit/neu.patch"
+        [ $v = master ] || git apply "$kit/$v.patch"
         cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DRTTR_ENABLE_WERROR=OFF -DRTTR_BUILD_UPDATER=OFF > "$root/cmake.log" 2>&1
         nice cmake --build build --target ai-battle > "$root/build-$v.log" 2>&1
         cp build/bin/ai-battle "build/bin/ab-$v"
@@ -27,17 +26,17 @@ bauen)
     tar xzf "$kit/karten-see.tar.gz" -C "$root/karten"
     ;;
 spielen)
-    name=$2 waren=$5
-    mkdir -p "$root/erg/$name/basis" "$root/erg/$name/neu"
+    name=$2 waren=$6
+    for v in $3; do mkdir -p "$root/erg/$name/$v"; done
     cd "$root/src/build"
-    for s in $3; do for t in $4; do for k in abstimmung kontrolle; do for p in 1 2; do for v in basis neu; do
+    for s in $4; do for t in $5; do for k in abstimmung kontrolle; do for p in 1 2; do for v in $3; do
         ais="--ai advai --ai aijh"; [ $p = 2 ] && ais="--ai aijh --ai advai"
         n="$root/erg/$name/$v/$k-$t-p$p-s$s"
         [ -s "$n.json" ] || echo "nice bin/ab-$v -q -m $root/karten/$k/$t.swd $ais --sea_attack --start_wares $waren --random_init $s --random_ai_init $s --maxGF 288000 --result $n.json > $n.log 2>&1"
-    done; done; done; done; done | xargs -P "$6" -d '\n' -I{} sh -c "{}"
+    done; done; done; done; done | xargs -P "$7" -d '\n' -I{} sh -c "{}"
     ;;
 auswerten)
-    python3 - "$root/erg/$2" <<'P'
+    python3 - "$root/erg/$2" "$3" "$4" <<'P'
 import glob, json, os, sys
 def load(d):
     r = {}
@@ -46,7 +45,7 @@ def load(d):
         w = "offen" if g["winner"] < 0 else ("sieg" if g["winner"] == me else "niederlage")
         r[os.path.basename(f)[:-5]] = (w, g["end_gf"] // 1200)
     return r
-a, b = load(sys.argv[1] + "/basis"), load(sys.argv[1] + "/neu")
+a, b = load(sys.argv[1] + "/" + sys.argv[2]), load(sys.argv[1] + "/" + sys.argv[3])
 both = sorted(set(a) & set(b)); maps = {}
 for k in both:
     maps.setdefault("-".join(k.split("-")[:3]), []).append(k)
