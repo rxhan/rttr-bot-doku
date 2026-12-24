@@ -1,0 +1,190 @@
+diff --git a/libs/s25main/ai/advai/AIParams.h b/libs/s25main/ai/advai/AIParams.h
+index 584c34b..924fa9a 100644
+--- a/libs/s25main/ai/advai/AIParams.h
++++ b/libs/s25main/ai/advai/AIParams.h
+@@ -193,9 +193,8 @@ struct AIParams
+     int graniteMines = 1;             // Granitbergwerke, wenn die Steinbrüche nicht mehr reichen
+     int attackStrengthPct = 130;      // so stark müssen die Angreifer im Vergleich zu den Verteidigern sein
+ 
+-    // Militärgebäude nur dort beauftragen, wo die Spielregeln sie zulassen (Abstand auch zu Baustellen).
+-    // 1 = überall, 0 = nur in Kolonien
+-    int milRuleCheck = 0;
++    // Mit weniger unverplanten Brettern auf die Baustelle neben dem besten Platz warten, statt woanders zu bauen
++    int boardsForMoreFronts = 40;
+ 
+     // Zusammenspiel mit Verbündeten, je 1 = an (Default), 0 = aus (für A/B-Messung)
+     // "teamTrade0", "teamAttack0", ... gelten für einen einzelnen Spieler.
+@@ -352,6 +351,7 @@ private:
+         getI("stonesAheadPerQuarry", p.stonesAheadPerQuarry);
+         getI("maxOpenSites", p.maxOpenSites);
+         getI("surplusBoards", p.surplusBoards);
++        getI("boardsForMoreFronts", p.boardsForMoreFronts);
+         getI("surplusSoldiersPerMil", p.surplusSoldiersPerMil);
+         getU("milSpacingSurplus", p.milSpacingSurplus);
+         getI("buildingsPerExtraSite", p.buildingsPerExtraSite);
+@@ -448,7 +448,6 @@ private:
+         getI("armoryIronPlan", p.armoryIronPlan);
+         getI("quarriesBeforeMines", p.quarriesBeforeMines);
+         getI("attackStrengthPct", p.attackStrengthPct);
+-        getI("milRuleCheck", p.milRuleCheck);
+         getI("teamTrade", p.teamTrade);
+         getI("teamAttack", p.teamAttack);
+         p.playerTeamTrade.fill(p.teamTrade);
+diff --git a/libs/s25main/ai/advai/AdvancedAIPlayer.cpp b/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
+index 97a5b7a..0cff4f4 100644
+--- a/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
++++ b/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
+@@ -3132,13 +3132,12 @@ void AdvancedAIPlayer::concentrateSoldiers()
+     constexpr int kMaxLoss = 40;
+     // Weit hinter der Front ist ein Gebäude auch während der Angriffe entbehrlich, es sei denn, der Gegner
+     // kann dort mit Schiffen landen
+-    const bool enemyCanLand = ggs.isEnabled(AddonId::SEA_ATTACK) && gwb.getNumHarborPoints() > 0;
+     // Mit erdrückender Übermacht entscheidet nur noch der Angriff, dafür dürfen auch Betriebe wegfallen
+     const AIParams& P = AIParams::get();
+     const std::optional<unsigned> strength = strengthPercent();
+     const bool isDominant = P.dominantHinterland > 0 && P.dominantStrengthPct > 0 && strength
+                             && static_cast<int>(*strength) >= P.dominantStrengthPct;
+-    const int maxHinterlandLoss = enemyCanLand ? 0 : (isDominant ? P.dominantHinterland : P.freeHinterland);
++    const int maxHinterlandLoss = (ggs.isEnabled(AddonId::SEA_ATTACK) && gwb.getNumHarborPoints() > 0) ? 0 : (isDominant ? P.dominantHinterland : P.freeHinterland);
+     const bool isCalm = currentGF_ - lastAttackGF_ >= kMaxCalmGF;
+     const bool freeHinterland = maxHinterlandLoss > 0;
+     if(AIParams::get().concentrateSoldiers == 0 || currentGF_ < nextConcentrationGF_ || (!isCalm && !freeHinterland)
+@@ -3275,7 +3274,7 @@ bool AdvancedAIPlayer::replaceUnmannedBuilding()
+     RTTR_FOREACH_PT(MapPoint, gwb.getSize())
+     {
+         if(!aii.isOwnTerritory(pt) || !canUseBq(aii.getBuildingQuality(pt), BuildingQuality::Hut)
+-           || isKnownUnreachable(pt) || gwb.isMilitaryBuildingNearNode(pt, playerId)
++           || isKnownUnreachable(pt) || !isMilitaryAllowedAt(pt)
+            || isCutOff(gwb.getNeighbour(pt, Direction::SouthEast)))
+             continue;
+         const int gain = neutralLandValue(pt, MILITARY_RADIUS[0]);
+@@ -3722,6 +3721,7 @@ bool AdvancedAIPlayer::placeMilitary(bool isOpeningBuilding)
+         });
+     };
+ 
++    const bool waitsForSites = uncommittedMaterial().boards < AIParams::get().boardsForMoreFronts;
+     bool placed = false;
+     std::size_t debugCands = 0;
+     std::vector<std::tuple<int, MapPoint, BuildingType>> unreachable;
+@@ -3785,9 +3785,11 @@ bool AdvancedAIPlayer::placeMilitary(bool isOpeningBuilding)
+                 if(denseEnough && !atSpearhead && !(inColony ? advanceOverseas : anyLandForCoal || coalFields > 0))
+                     continue;
+                 const bool onlyRuleSpacing = inColony || claimsScarceSpot || atSpearhead;
+-                if((minD < wantedSpacing && !claimsScarceSpot && !atSpearhead)
+-                   || ((onlyRuleSpacing || AIParams::get().milRuleCheck != 0)
+-                       && gwb.isMilitaryBuildingNearNode(pt, playerId)))
++                if(minD < wantedSpacing && !claimsScarceSpot && !atSpearhead)
++                    continue;
++                // Neben einer Baustelle ist der Platz nur vorerst gesperrt, neben einem fertigen Gebäude für immer
++                if((!waitsForSites || inColony || claimsScarceSpot || minD <= kMinMilitarySpacing)
++                   && !isMilitaryAllowedAt(pt))
+                     continue;
+                 // LANDGEWINN-Gate: kein Expansions-Militärgebäude, wenn sein Radius
+                 // kaum NUTZBARES neues Land abdeckt (z.B. am Wasser-/Gebirgsrand,
+@@ -3829,6 +3831,9 @@ bool AdvancedAIPlayer::placeMilitary(bool isOpeningBuilding)
+         int tries = 0;
+         for(const auto& c : cands)
+         {
++            // Erst die Baustelle neben dem besten Platz fertig bauen, statt das knappe Material zu verteilen
++            if(waitsForSites && !isMilitaryAllowedAt(c.second))
++                return false;
+             // Der Platz an der Lücke zählt, auch wenn die Straße dorthin lang wird
+             // aufgeschobene Anbindung (korrekt, ohne Konflikte)
+             if(placeAt(bt, c.second, false, isNearGap(c.second) ? kLongConnectRadius : kConnectRadius))
+@@ -4769,6 +4774,15 @@ bool AdvancedAIPlayer::isKnownUnreachable(MapPoint pt) const
+     return it != unreachableSites_.end() && currentGF_ - it->second < kRetryAfter;
+ }
+ 
++bool AdvancedAIPlayer::isMilitaryAllowedAt(MapPoint pt) const
++{
++    return !gwb.isMilitaryBuildingNearNode(pt, playerId)
++           && std::none_of(pendingSites_.begin(), pendingSites_.end(), [&](const PendingSite& site) {
++                  return BuildingProperties::isMilitary(site.type)
++                         && gwb.calcDistance(pt, site.pos) <= kMinMilitarySpacing;
++              });
++}
++
+ bool AdvancedAIPlayer::isNearPendingSite(MapPoint pt) const
+ {
+     return std::any_of(pendingSites_.begin(), pendingSites_.end(),
+diff --git a/libs/s25main/ai/advai/AdvancedAIPlayer.h b/libs/s25main/ai/advai/AdvancedAIPlayer.h
+index 2175f1d..c42557e 100644
+--- a/libs/s25main/ai/advai/AdvancedAIPlayer.h
++++ b/libs/s25main/ai/advai/AdvancedAIPlayer.h
+@@ -277,6 +277,7 @@ private:
+     void runConnect();
+     /// Reißt eine Baustelle ab, die sich nicht anbinden lässt
+     void giveUpSite(MapPoint pt);
++    static constexpr unsigned kMinMilitarySpacing = 4; // wie GameWorldBase::isMilitaryBuildingNearNode
+     static constexpr unsigned kConnectRadius = 11;
+     static constexpr unsigned kLongConnectRadius = 25;
+     bool isFlagConnected(MapPoint flagPos) const;
+@@ -529,6 +530,8 @@ private:
+     bool findRoadAroundHarborSpots(MapPoint start, MapPoint target, std::vector<Direction>& route,
+                                    unsigned& length) const;
+     /// Steht an diesem Hafenplatz weder ein Hafen noch dessen Baustelle?
++    /// Hat ein Gegner einen Hafen, von dem aus er übers Meer angreifen kann?
++    bool enemyCanLand() const;
+     bool isFreeHarborSpot(HarborId harborId) const;
+     bool buildOnHarborSpot();
+     bool buildShipyardNearHarbor();
+@@ -589,6 +592,8 @@ private:
+     /// Beauftragte Baustellen, die es in der Welt noch nicht gibt: Befehle wirken erst
+     /// am nächsten Netzwerk-Frame, bis dahin würde alles doppelt gebaut und bezahlt.
+     int countPendingSites(BuildingType bt) const;
++    /// Lassen die Spielregeln hier ein weiteres Militärgebäude zu? Auch Baustellen und beauftragte Gebäude zählen
++    bool isMilitaryAllowedAt(MapPoint pt) const;
+     bool isNearPendingSite(MapPoint pt) const;
+     void forgetExecutedSites();
+     /// Ließ sich dieser Platz für ein Militärgebäude vor Kurzem nicht anbinden?
+diff --git a/libs/s25main/ai/advai/AdvancedAIPlayerForest.cpp b/libs/s25main/ai/advai/AdvancedAIPlayerForest.cpp
+index 94c0bb3..6129ddc 100644
+--- a/libs/s25main/ai/advai/AdvancedAIPlayerForest.cpp
++++ b/libs/s25main/ai/advai/AdvancedAIPlayerForest.cpp
+@@ -91,7 +91,7 @@ std::vector<MapPoint> AdvancedAIPlayer::possibleMilitarySites() const
+         if(std::all_of(nearby.begin(), nearby.end(), [&](MapPoint n) { return aii.isOwnTerritory(n); })
+            || std::any_of(military.begin(), military.end(),
+                           [&](MapPoint other) { return gwb.calcDistance(pt, other) < spacing; })
+-           || gwb.isMilitaryBuildingNearNode(pt, playerId))
++           || !isMilitaryAllowedAt(pt))
+             continue;
+         const std::vector<MapPoint> area = collectPoints(pt, kClaimRadius);
+         const auto landGain = std::count_if(area.begin(), area.end(), [&](MapPoint n) {
+diff --git a/libs/s25main/ai/advai/AdvancedAIPlayerSea.cpp b/libs/s25main/ai/advai/AdvancedAIPlayerSea.cpp
+index eb6a66b..8a7b44e 100644
+--- a/libs/s25main/ai/advai/AdvancedAIPlayerSea.cpp
++++ b/libs/s25main/ai/advai/AdvancedAIPlayerSea.cpp
+@@ -191,6 +191,18 @@ bool AdvancedAIPlayer::fightsFromHarbors() const
+               });
+ }
+ 
++bool AdvancedAIPlayer::enemyCanLand() const
++{
++    if(!ggs.isEnabled(AddonId::SEA_ATTACK))
++        return false;
++    return helpers::containsIf(helpers::idRange<HarborId>(gwb.getNumHarborPoints()), [&](const HarborId harborId) {
++        const MapPoint pt = gwb.getHarborPoint(harborId);
++        const unsigned owner = gwb.getNode(pt).owner;
++        return owner != 0 && aii.isPlayerAttackable(owner - 1)
++               && aii.isBuildingOnNode(pt, BuildingType::HarborBuilding);
++    });
++}
++
+ bool AdvancedAIPlayer::isFreeHarborSpot(HarborId harborId) const
+ {
+     return !aii.isBuildingOnNode(gwb.getHarborPoint(harborId), BuildingType::HarborBuilding);
+@@ -572,7 +584,13 @@ int AdvancedAIPlayer::colonyValue(HarborId harborId) const
+     {
+         const bool hasHarbor = helpers::containsIf(
+           aii.getHarbors(), [&](const nobHarborBuilding* harbor) { return isNextToHarbor(*harbor, spot); });
+-        return hasHarbor ? 0 : kBridgeheadValue + static_cast<int>(numOwn);
++        if(hasHarbor)
++            return 0;
++        // Der Hafen muss nah genug für eine Straße zur abgeschnittenen Besatzung sein
++        unsigned distance = 2 * BASE_ATTACKING_DISTANCE;
++        for(const MapPoint garrison : cutOffGarrisons_)
++            distance = std::min(distance, gwb.calcDistance(garrison, spot));
++        return kBridgeheadValue + static_cast<int>(numOwn + 2 * BASE_ATTACKING_DISTANCE - distance);
+     }
+     // Wo schon ein Hafen in der Nähe steht oder das Land zu Fuß zu haben ist, lohnt sich keine Kolonie
+     if(onSameLand(spot, startPositions_[playerId])
