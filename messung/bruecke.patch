@@ -1,0 +1,83 @@
+diff --git a/libs/s25main/ai/advai/AdvancedAIPlayer.cpp b/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
+index 9e7cec1..2988fd2 100644
+--- a/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
++++ b/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
+@@ -3517,7 +3517,7 @@ bool AdvancedAIPlayer::placeMilitary(bool isOpeningBuilding)
+     const bool advance = !isOpeningBuilding && AIParams::get().advanceToEnemy != 0 && hasIdleArmy();
+     // Reicht am Brückenkopf kein Angriff mehr bis zum Gegner, geht es nur mit neuen Militärgebäuden weiter
+     const bool advanceOverseas =
+-      !isOpeningBuilding && AIParams::get().bridgeheadHarbor != 0 && numLandTargets_ == 0 && hasBridgeheadHarbor();
++      !isOpeningBuilding && AIParams::get().bridgeheadHarbor != 0 && numLandAttacks_ == 0 && hasBridgeheadHarbor();
+     const bool denseEnough = !isOpeningBuilding && spreadsSoldiersTooThin();
+     // Kommt der Gegner nur per Schiff, braucht das eigene Land weniger Wachen als die Waffenschmieden Kohle
+     const std::vector<MapPoint> freeCoal = isOpeningBuilding ? std::vector<MapPoint>{} : coalFieldsToClaim();
+@@ -3755,6 +3755,18 @@ bool AdvancedAIPlayer::placeMilitary(bool isOpeningBuilding)
+         });
+     };
+ 
++    // Eroberte Gebäude ohne Straße bekommen keine Soldaten, deshalb zu ihnen hin ausbreiten
++    const auto garrisonApproach = [&](MapPoint pt) {
++        constexpr int kApproachWeight = 8;
++        unsigned distance = 2 * BASE_ATTACKING_DISTANCE;
++        for(const MapPoint garrison : cutOffGarrisons_)
++        {
++            if(onSameLand(pt, garrison))
++                distance = std::min(distance, gwb.calcDistance(pt, garrison));
++        }
++        return kApproachWeight * static_cast<int>(2 * BASE_ATTACKING_DISTANCE - distance);
++    };
++
+     const bool waitsForSites = uncommittedMaterial().boards < AIParams::get().boardsForMoreFronts;
+     bool placed = false;
+     std::size_t numCands = 0;
+@@ -3850,7 +3862,8 @@ bool AdvancedAIPlayer::placeMilitary(bool isOpeningBuilding)
+                   + (claimsHarborSpot ? AIParams::get().harborSpotWeight : 0)
+                   + (approachesHarborSpot ? static_cast<int>(harborApproach) * kHarborApproachWeight : 0)
+                   + (inColony ? AIParams::get().colonyWeight : 0)
+-                  + (advanceOverseas && inColony && bordersEnemy(pt, claimR) ? kAdvanceBonus : 0);
++                  + (advanceOverseas && inColony && bordersEnemy(pt, claimR) ? kAdvanceBonus : 0)
++                  + (advanceOverseas && inColony ? garrisonApproach(pt) : 0);
+                 int score = frontier * 8 - dist - sectorPenalty - indirectPenalty + landValue;
+                 // Eine geschlossene Lücke bringt Soldaten in alle Gebäude dahinter, das geht vor
+                 if(closesGap)
+@@ -4059,6 +4072,7 @@ bool AdvancedAIPlayer::attackBestTarget()
+     const std::vector<const nobBaseMilitary*> targets = findLandTargets();
+ 
+     numLandTargets_ = targets.size();
++    numLandAttacks_ = 0;
+     if(!targets.empty())
+         lastLandTargetGF_ = currentGF_;
+     const nobBaseMilitary* best = nullptr;
+@@ -4079,6 +4093,7 @@ bool AdvancedAIPlayer::attackBestTarget()
+         const LandAttack attack = rateLandAttack(*target);
+         if(attack.attackers == 0)
+             continue;
++        ++numLandAttacks_;
+         lastContactGF_ = currentGF_;
+         const unsigned score = hasFocus && target->getPlayer() == *focusEnemy_ ?
+                                  attack.ratio * static_cast<unsigned>(std::max(0, P.teamFocusPct)) / 100 :
+diff --git a/libs/s25main/ai/advai/AdvancedAIPlayer.h b/libs/s25main/ai/advai/AdvancedAIPlayer.h
+index f4e6597..bb44735 100644
+--- a/libs/s25main/ai/advai/AdvancedAIPlayer.h
++++ b/libs/s25main/ai/advai/AdvancedAIPlayer.h
+@@ -714,6 +714,7 @@ private:
+     std::vector<unsigned> landRegions_;         ///< je Feld Nummer des Landes, 0 = nicht begehbar
+     std::vector<HarborId> usefulHarbors_;       ///< Hafenplätze, von denen Schiffe einen anderen erreichen
+     unsigned numLandTargets_ = 0; ///< Angreifbare Gebäude in Reichweite beim letzten Angriffsversuch zu Fuß
++    unsigned numLandAttacks_ = 0; ///< ... und davon solche, für die Angreifer bereitstehen
+     unsigned lastLandTargetGF_ = 0;
+     mutable std::vector<char> roadLand_; ///< je Feld, 1 = eine Straße kann von hier zu einem Lager führen
+     mutable unsigned roadLandGF_ = 0;    ///< Stand von roadLand_
+diff --git a/libs/s25main/ai/advai/AdvancedAIPlayerEconomyMode.cpp b/libs/s25main/ai/advai/AdvancedAIPlayerEconomyMode.cpp
+index d0399d5..04253ac 100644
+--- a/libs/s25main/ai/advai/AdvancedAIPlayerEconomyMode.cpp
++++ b/libs/s25main/ai/advai/AdvancedAIPlayerEconomyMode.cpp
+@@ -147,7 +147,7 @@ bool AdvancedAIPlayer::attackForEconomy()
+     int bestValue = 0;
+     unsigned bestAttackers = 0;
+     const std::vector<const nobBaseMilitary*> targets = findLandTargets();
+-    numLandTargets_ = targets.size();
++    numLandTargets_ = numLandAttacks_ = targets.size();
+     for(const nobBaseMilitary* target : targets)
+     {
+         const EconomyAttack attack = assessEconomyAttack(*target, importance);
