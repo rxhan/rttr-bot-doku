@@ -1,0 +1,195 @@
+diff --git a/libs/s25main/ai/advai/AIParams.h b/libs/s25main/ai/advai/AIParams.h
+index 852a5eb..c87d01b 100644
+--- a/libs/s25main/ai/advai/AIParams.h
++++ b/libs/s25main/ai/advai/AIParams.h
+@@ -282,8 +282,11 @@ struct AIParams
+     int seaAttack = 1;           // 1 = Seeangriffe an (Default), 0 = aus (für A/B-Messung)
+     int seaMinMilitary = 6;      // Hafen ab so vielen Militärgebäuden, wenn der Gegner nur per Schiff erreichbar ist
+     int seaMinMilitaryLand = 15; // ... und sonst: an Land wird die Partie früher entschieden
+-    int harborSpotWeight = 80;   // Zuschlag für Militärgebäude, die den ersten Hafenplatz einnehmen
+-    int colonyWeight = 60;       // Zuschlag für Militärgebäude in Kolonien, sonst bleiben sie beim Hafen stehen
++    int harborSpotClearing = 6; // ab so vielen Militärgebäuden Steine und Bäume vom ersten Hafenplatz räumen, 0 = aus
++    int quarryAtHarborSpot = 1; // 1 = früh einen Steinbruch dorthin, wo er den ersten Hafenplatz freiräumt, 0 = aus
++    int shipwrightFirst = 1;    // 1 = Hammer für den ersten Schiffsbauer vor anderem Werkzeug, 0 = der Reihe nach
++    int harborSpotWeight = 80;  // Zuschlag für Militärgebäude, die den ersten Hafenplatz einnehmen
++    int colonyWeight = 60;      // Zuschlag für Militärgebäude in Kolonien, sonst bleiben sie beim Hafen stehen
+     int maxShips = 6;
+     int maxShipsBySea = 12;  // ... wenn der Gegner nur per Schiff erreichbar ist
+     int harborGarrison = 24; // so viele Soldaten sollen am Hafen für Seeangriffe Platz haben
+@@ -605,6 +608,9 @@ private:
+         getI("seaAttack", p.seaAttack);
+         getI("seaMinMilitary", p.seaMinMilitary);
+         getI("seaMinMilitaryLand", p.seaMinMilitaryLand);
++        getI("harborSpotClearing", p.harborSpotClearing);
++        getI("quarryAtHarborSpot", p.quarryAtHarborSpot);
++        getI("shipwrightFirst", p.shipwrightFirst);
+         getI("harborSpotWeight", p.harborSpotWeight);
+         getI("colonyWeight", p.colonyWeight);
+         getI("maxShips", p.maxShips);
+diff --git a/libs/s25main/ai/advai/AdvancedAIPlayer.cpp b/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
+index 0916e5b..6ecffd4 100644
+--- a/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
++++ b/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
+@@ -1947,7 +1947,10 @@ int AdvancedAIPlayer::scorePlacement(BuildingType bt, MapPoint pt, MapPoint cent
+         if(bt == BuildingType::Farm && rating < 12)
+             return INT_MIN; // zu wenig PflanzflÃ¤che im Arbeitsradius -> unproduktiv
+         const bool helpsForester = bt == BuildingType::Woodcutter && isNearLonelyForester(pt);
+-        return rating * P.placeResourceWeight + (P.placeDistanceBase - dist)
++        const bool clearsHarborSpot =
++          bt == BuildingType::Quarry && P.quarryAtHarborSpot != 0 && quarryClearsHarborSpot(pt);
++        constexpr int kHarborSpotBonus = 100000; // mehr als jedes Steinvorkommen
++        return rating * P.placeResourceWeight + (P.placeDistanceBase - dist) + (clearsHarborSpot ? kHarborSpotBonus : 0)
+                + (helpsForester ? P.woodcutterAtForester : 0);
+     }
+     // sonst: mÃ¶glichst nah am Lager (kurze Wege, weniger TrÃ¤ger)
+@@ -4603,6 +4606,13 @@ void AdvancedAIPlayer::limitToolDemand(helpers::EnumArray<int, Tool>& demand) co
+         const auto it = std::find(urgency.begin(), urgency.end(), Tool::Crucible);
+         std::rotate(urgency.begin(), it, it + 1);
+     }
++    // Ohne Schiffsbauer steht die Werft still, und der Hafen nützt nichts
++    if(needsShipwrightHammer())
++    {
++        // NOLINTNEXTLINE(readability-qualified-auto)
++        const auto it = std::find(urgency.begin(), urgency.end(), Tool::Hammer);
++        std::rotate(urgency.begin(), it, it + 1);
++    }
+     int free = AIParams::get().ordersPerMetalworks * std::max(1, countBuildings(BuildingType::Metalworks));
+     // Erst von jedem Werkzeug eines, damit kein Bedarf auf Dauer leer ausgeht
+     helpers::EnumArray<int, Tool> limited{};
+@@ -4662,6 +4672,10 @@ void AdvancedAIPlayer::adjustToolProduction()
+     const bool crucibleFirst = P.toolPlan != 0 && mintNeedsCrucible();
+     if(crucibleFirst)
+         demand[Tool::Crucible] = std::max(demand[Tool::Crucible], 1);
++    // Vorhandene Bauarbeiter verdecken diesen Bedarf
++    const bool shipwrightFirst = needsShipwrightHammer();
++    if(shipwrightFirst)
++        demand[Tool::Hammer] = std::max(demand[Tool::Hammer], 1);
+     if(numShipsHidingCoast() > 0)
+     {
+         const int missingScouts =
+@@ -4737,6 +4751,8 @@ void AdvancedAIPlayer::adjustToolProduction()
+             ts[Tool::PickAxe] = 5;
+         if(crucibleFirst || smelterNeedsCrucible())
+             ts[Tool::Crucible] = 10;
++        if(shipwrightFirst)
++            ts[Tool::Hammer] = 10;
+     } else
+     {
+         // OHNE Addon: bewÃ¤hrte STETIGE Grundwerkzeug-Produktion. Wichtiger Befund
+@@ -4756,6 +4772,8 @@ void AdvancedAIPlayer::adjustToolProduction()
+         }
+         if(crucibleFirst || smelterNeedsCrucible())
+             ts[Tool::Crucible] = 10;
++        if(shipwrightFirst)
++            ts[Tool::Hammer] = 10;
+     }
+ 
+     // Nur senden, wenn sich Einstellungen ODER Bestellungen Ã¤ndern (kein GC-Spam).
+diff --git a/libs/s25main/ai/advai/AdvancedAIPlayer.h b/libs/s25main/ai/advai/AdvancedAIPlayer.h
+index 65c5727..62af81b 100644
+--- a/libs/s25main/ai/advai/AdvancedAIPlayer.h
++++ b/libs/s25main/ai/advai/AdvancedAIPlayer.h
+@@ -625,6 +625,12 @@ private:
+     /// Hafenplätze der eigenen Insel, die noch niemandem gehören. Leer, sobald ein Hafen steht
+     /// oder wenn der Gegner auch zu Fuß erreichbar ist.
+     std::vector<MapPoint> harborSpotsToClaim() const;
++    /// Räumt Steine und Bäume weg, die auf einem eigenen Hafenplatz den ersten Hafen verhindern
++    void clearObstaclesAtHarborSpot();
++    /// Räumt ein Steinbruch hier bald Granit weg, der den ersten Hafen verhindert?
++    bool quarryClearsHarborSpot(MapPoint pt) const;
++    /// Ein Hafen ist da oder im Bau, aber ohne Hammer wird niemand Schiffsbauer
++    bool needsShipwrightHammer() const;
+     /// Würde dieses Gebäude den Bauplatz für einen eigenen Hafen verbauen?
+     bool isReservedForHarbor(BuildingType bt, MapPoint pt) const;
+     /// Ob jenseits des Meeres schon so viele Betriebe im Bau sind, wie die Schiffe versorgen können
+diff --git a/libs/s25main/ai/advai/AdvancedAIPlayerSea.cpp b/libs/s25main/ai/advai/AdvancedAIPlayerSea.cpp
+index 70901ea..503a225 100644
+--- a/libs/s25main/ai/advai/AdvancedAIPlayerSea.cpp
++++ b/libs/s25main/ai/advai/AdvancedAIPlayerSea.cpp
+@@ -19,6 +19,7 @@
+ #include "buildings/nobHarborBuilding.h"
+ #include "buildings/nobMilitary.h"
+ #include "buildings/nobShipYard.h"
++#include "figures/nofFarmhand.h"
+ #include "figures/nofPassiveSoldier.h"
+ #include "helpers/EnumRange.h"
+ #include "helpers/IdRange.h"
+@@ -343,6 +344,7 @@ void AdvancedAIPlayer::runSea()
+     updateEnemyPositions();
+     updateCutOffGarrisons();
+     clearHarborSpots();
++    clearObstaclesAtHarborSpot();
+     prioritizeFirstShip();
+     // Auf kleinen Inseln geht es ohne Hafen nicht weiter
+     const bool isIslandFull = !hasRoomForMilitary_ && needsShipsToExpand();
+@@ -414,6 +416,70 @@ void AdvancedAIPlayer::clearHarborSpots()
+     }
+ }
+ 
++void AdvancedAIPlayer::clearObstaclesAtHarborSpot()
++{
++    const int minMilitary = AIParams::get().harborSpotClearing;
++    if(minMilitary <= 0 || !openingPlaced_ || static_cast<int>(numMilitary()) < minMilitary || hasHarborOrSite())
++        return;
++    const std::size_t numNodes = static_cast<std::size_t>(gwb.getWidth()) * gwb.getHeight();
++    std::vector<int> blockedByTree(numNodes, 0), blockedByGranite(numNodes, 0);
++    std::vector<MapPoint> trees, granite;
++    for(const HarborId harborId : usefulHarbors_)
++    {
++        const MapPoint spot = gwb.getHarborPoint(harborId);
++        if(!aii.isOwnTerritory(spot) || !onSameLand(spot, startPositions_[playerId]))
++            continue;
++        if(aii.getBuildingQuality(spot) == BuildingQuality::Harbor)
++            return; // einer reicht für den Anfang
++        const auto obstacles = obstaclesToHouse(spot);
++        if(!obstacles)
++            continue;
++        for(const MapPoint pt : *obstacles)
++        {
++            const bool isGranite = gwb.getNO(pt)->getType() == NodalObjectType::Granite;
++            int& value = (isGranite ? blockedByGranite : blockedByTree)[gwb.getIdx(pt)];
++            if(value == 0)
++                (isGranite ? granite : trees).push_back(pt);
++            constexpr int kValue = 36; // Für eine Hütte genügt schon ein Hindernis
++            value += kValue;
++        }
++    }
++    clearObstacles(BuildingType::Woodcutter, trees, blockedByTree, 1);
++    if(hasSparePickaxe())
++        clearObstacles(BuildingType::Quarry, granite, blockedByGranite, 1);
++}
++
++bool AdvancedAIPlayer::quarryClearsHarborSpot(MapPoint pt) const
++{
++    if(hasHarborOrSite())
++        return false;
++    const auto isGranite = [&](MapPoint cur) { return gwb.getNO(cur)->getType() == NodalObjectType::Granite; };
++    // Der Steinmetz nimmt zuerst, was am nächsten liegt
++    constexpr unsigned kMaxNearer = 8;
++    const auto clears = [&](MapPoint hut, MapPoint granite) {
++        const unsigned distance = gwb.calcDistance(hut, granite);
++        if(distance > nofFarmhand::getWorkRadius(ggs, Job::Stonemason))
++            return false;
++        return helpers::countIf(collectPoints(hut, distance),
++                                [&](MapPoint cur) { return isGranite(cur) && gwb.calcDistance(hut, cur) < distance; })
++               <= kMaxNearer;
++    };
++    return helpers::containsIf(usefulHarbors_, [&](const HarborId harborId) {
++        const MapPoint spot = gwb.getHarborPoint(harborId);
++        const unsigned owner = gwb.getNode(spot).owner;
++        if(!isGranite(spot) || (owner != 0 && !aii.isOwnTerritory(spot)) || !onSameLand(pt, startPositions_[playerId])
++           || !clears(pt, spot))
++            return false;
++        return !helpers::containsIf(positionsOf(BuildingType::Quarry), [&](MapPoint hut) { return clears(hut, spot); });
++    });
++}
++
++bool AdvancedAIPlayer::needsShipwrightHammer() const
++{
++    return AIParams::get().shipwrightFirst != 0 && stock(Job::Shipwright) == 0 && stock(GoodType::Hammer) == 0
++           && hasHarborOrSite();
++}
++
+ void AdvancedAIPlayer::clearBridgeheadSpot(HarborId harborId)
+ {
+     // Ohne Hafen kommt kein Nachschub zu eroberten Gebäuden
