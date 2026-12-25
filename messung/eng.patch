@@ -1,0 +1,113 @@
+diff --git a/libs/s25main/ai/advai/AIParams.h b/libs/s25main/ai/advai/AIParams.h
+index dc37468..d82e216 100644
+--- a/libs/s25main/ai/advai/AIParams.h
++++ b/libs/s25main/ai/advai/AIParams.h
+@@ -96,6 +96,9 @@ struct AIParams
+     int surplusBoards = 12;
+     int surplusSoldiersPerMil = 3;
+     unsigned milSpacingSurplus = 2;
++    int militaryBoardReserve = 0;  // so viele Bretter bleiben dann für Militärgebäude, wenn je Militärgebäude
++    int idleSoldiersPerMil = 8;    // ... so viele Soldaten da sind
++    int closeWithoutBoards = 1;    // bei vielen Soldaten auch ohne überzählige Bretter so eng bauen, 0 = aus
+ 
+     // Spiel nach der ersten Stunde, je 1 = an (Default), 0 = altes Verhalten (für A/B-Messung).
+     int miningPlan = 1;    // Bergwerke nach Erzvorrat im Umkreis setzen, doppelt so viel Kohle wie Eisen
+@@ -399,6 +402,9 @@ private:
+         getI("secondRowMinGain", p.secondRowMinGain);
+         getI("surplusSoldiersPerMil", p.surplusSoldiersPerMil);
+         getU("milSpacingSurplus", p.milSpacingSurplus);
++        getI("closeWithoutBoards", p.closeWithoutBoards);
++        getI("militaryBoardReserve", p.militaryBoardReserve);
++        getI("idleSoldiersPerMil", p.idleSoldiersPerMil);
+         getI("buildingsPerExtraSite", p.buildingsPerExtraSite);
+         getI("miningPlan", p.miningPlan);
+         getI("soldierBudget", p.soldierBudget);
+diff --git a/libs/s25main/ai/advai/AdvancedAIPlayer.cpp b/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
+index 6e5f7f6..0bd2425 100644
+--- a/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
++++ b/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
+@@ -1071,6 +1071,10 @@ bool AdvancedAIPlayer::canAfford(BuildingType bt, bool isOpeningBuilding) const
+     // Ohne neues Holz kommen auch die Bretter für die Bergwerke nie zusammen
+     if(bt != BuildingType::IronMine && bt != BuildingType::CoalMine && !(givesWood && isWoodShort()) && !isNextSawmill)
+         boards -= mineBoardReserve_;
++    // Warten viele Soldaten auf Gebäude, bringt Land mehr als der nächste Betrieb
++    if(!isOpeningBuilding && !givesWood && !BuildingProperties::isMilitary(bt) && !isNextSawmill
++       && soldiersAvailable() >= P.idleSoldiersPerMil * (totalMilitary() + 1))
++        boards -= P.militaryBoardReserve;
+     if(!isNextSawmill && needsNewSawmill())
+     {
+         boards -= BUILDING_COSTS[BuildingType::Sawmill].boards;
+@@ -1102,9 +1106,19 @@ unsigned AdvancedAIPlayer::militarySpacing() const
+ {
+     const AIParams& P = AIParams::get();
+     if(P.openingPlan == 0 || uncommittedMaterial().boards - openingBoardReserve_ < P.surplusBoards
+-       || soldiersAvailable() < P.surplusSoldiersPerMil * (numMilitary() + 1))
++       || !hasSurplusSoldiers())
+         return P.milSpacing;
+-    return std::min(P.milSpacing, P.milSpacingSurplus);
++    return closeMilitarySpacing();
++}
++
++unsigned AdvancedAIPlayer::closeMilitarySpacing() const
++{
++    return std::min(AIParams::get().milSpacing, AIParams::get().milSpacingSurplus);
++}
++
++bool AdvancedAIPlayer::hasSurplusSoldiers() const
++{
++    return soldiersAvailable() >= AIParams::get().surplusSoldiersPerMil * (numMilitary() + 1);
+ }
+ 
+ int AdvancedAIPlayer::staffableCount(BuildingType bt) const
+@@ -3563,7 +3577,7 @@ static unsigned milClaimRadius(const BuildingType bt)
+     }
+ }
+ 
+-bool AdvancedAIPlayer::placeMilitary(bool isOpeningBuilding)
++bool AdvancedAIPlayer::placeMilitary(bool isOpeningBuilding, bool closeTogether)
+ {
+     // GebÃ¤udewahl nach verfÃ¼gbarem Stein: stark bauen, aber auf kleinere
+     // Frontposten zurÃ¼ckfallen. Sonst blockiert ein fehlender Haus-/Turmplatz die
+@@ -3624,7 +3638,7 @@ bool AdvancedAIPlayer::placeMilitary(bool isOpeningBuilding)
+         buildTypes = {BuildingType::Barracks};
+ 
+     // Bestehende MilitÃ¤rpositionen (fÃ¼r AbstandsprÃ¼fung) sammeln.
+-    const unsigned milSpacing = militarySpacing();
++    const unsigned milSpacing = closeTogether ? closeMilitarySpacing() : militarySpacing();
+     std::vector<MapPoint> milPos;
+     for(const nobMilitary* mb : aii.getMilitaryBuildings())
+         milPos.push_back(mb->getPos());
+@@ -3948,6 +3962,10 @@ bool AdvancedAIPlayer::placeMilitary(bool isOpeningBuilding)
+         if(placed)
+             break;
+     }
++    // Lieber eng bauen als viele Soldaten im Lager warten lassen, auch wenn die Bretter knapp sind
++    if(!placed && numCands == 0 && !isOpeningBuilding && !closeTogether && AIParams::get().closeWithoutBoards != 0
++       && milSpacing > closeMilitarySpacing() && hasSurplusSoldiers())
++        return placeMilitary(isOpeningBuilding, true);
+     if(!placed && numCands == 0 && !isOpeningBuilding && !scarce && !denseEnough && !waitsForSites)
+         placed = placeMilitaryInSecondRow(buildTypes);
+     // Ohne Erz im eigenen Land gibt es keine Waffen, dann lohnt sich auch eine lange Straße zu neuem Land
+diff --git a/libs/s25main/ai/advai/AdvancedAIPlayer.h b/libs/s25main/ai/advai/AdvancedAIPlayer.h
+index 935a87e..3593540 100644
+--- a/libs/s25main/ai/advai/AdvancedAIPlayer.h
++++ b/libs/s25main/ai/advai/AdvancedAIPlayer.h
+@@ -179,6 +179,9 @@ private:
+     /// Mindestabstand zwischen Militärgebäuden: Wer Bretter und Soldaten übrig hat
+     /// (z.B. bei vielen Startwaren), baut dichter und nimmt schneller Land.
+     unsigned militarySpacing() const;
++    /// Abstand, wenn viele Soldaten auf Gebäude warten
++    unsigned closeMilitarySpacing() const;
++    bool hasSurplusSoldiers() const;
+     /// Höchstzahl an Gebäuden dieses Typs, für die es Arbeiter gibt oder sie sich
+     /// mit vorhandenem Werkzeug ausbilden lassen.
+     int staffableCount(BuildingType bt) const;
+@@ -332,7 +335,7 @@ private:
+     int wantedDonkeyBreeders() const;
+ 
+     // ---- Militär ----
+-    bool placeMilitary(bool isOpeningBuilding = false);
++    bool placeMilitary(bool isOpeningBuilding = false, bool closeTogether = false);
+     /// Ist an der Grenze kein Platz mehr, zählt auch einer weiter hinten, der noch freies Land gewinnt
+     bool placeMilitaryInSecondRow(const std::vector<BuildingType>& buildTypes);
+     void retireSafeInlandMilitary();
