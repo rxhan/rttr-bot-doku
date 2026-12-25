@@ -1,0 +1,13 @@
+diff --git a/libs/s25main/ai/advai/AdvancedAIPlayer.cpp b/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
+index 99cf841..27bc09a 100644
+--- a/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
++++ b/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
+@@ -1459,7 +1459,7 @@ int AdvancedAIPlayer::basicCount(BuildingType bt) const
+ 
+         // ====== NAHRUNG / GETREIDE (Wurzel: Farm) ======
+         case BuildingType::Farm:
+-            return 1 + mil / 3 + plannedBreweries() + plannedDonkeyBreeders() + profile_.extraFarms
++            return 5 + mil / 3 + plannedBreweries() + plannedDonkeyBreeders() + profile_.extraFarms
+                    + addonGrainConsumers();
+         case BuildingType::Mill:
+             return std::max(total(BuildingType::Farm) > 0 ? 1 : 0, withoutExtra(BuildingType::Farm) / 2);
