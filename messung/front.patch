@@ -1,0 +1,61 @@
+diff --git a/libs/s25main/ai/advai/AIParams.h b/libs/s25main/ai/advai/AIParams.h
+index c636c57..784ff66 100644
+--- a/libs/s25main/ai/advai/AIParams.h
++++ b/libs/s25main/ai/advai/AIParams.h
+@@ -245,6 +245,7 @@ struct AIParams
+     int harborGarrison = 24;    // so viele Soldaten sollen am Hafen für Seeangriffe Platz haben
+     int harborArmy = 30;        // ab so vielen Soldaten ohne Aufgabe auch ohne Front an Land, 0 = nur, wenn der Gegner
+                                 // allein per Schiff zu erreichen ist
++    int harborToFront = 1; // Häfen leeren, wenn an der Front Gebäude leer stehen und niemand landen kann, 0 = aus
+     int maxHarborGarrison = 80; // ... und bis zu so viele, wenn im Lager Soldaten ohne Platz warten
+     int maxSitesOverseas = 8; // Betriebe, die jenseits des Meeres gleichzeitig im Bau sein dürfen (0 = beliebig viele)
+     int seaMinAttackers = 5;  // kleinere Landungen lohnen die Überfahrt nicht
+@@ -526,6 +527,7 @@ private:
+         getI("maxShips", p.maxShips);
+         getI("maxShipsBySea", p.maxShipsBySea);
+         getI("harborGarrison", p.harborGarrison);
++        getI("harborToFront", p.harborToFront);
+         getI("maxHarborGarrison", p.maxHarborGarrison);
+         getI("harborArmy", p.harborArmy);
+         getI("maxSitesOverseas", p.maxSitesOverseas);
+diff --git a/libs/s25main/ai/advai/AdvancedAIPlayer.cpp b/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
+index 7cc2b1a..4e8fffe 100644
+--- a/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
++++ b/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
+@@ -4227,6 +4227,9 @@ void AdvancedAIPlayer::adjustMilitarySettings()
+         if(numStoredSoldiers() < kEnoughStoredSoldiers)
+             ms[6] = 0;
+     }
++    // Kann niemand landen, helfen die Soldaten an den Häfen mehr in neuen Gebäuden an der Front, die sonst leer bleiben
++    if(P.harborToFront != 0 && lacksSoldiersAtFront() && !hasEnemyOnlyBySea() && !enemyCanLand())
++        ms[6] = 0;
+     // Besatzung nach Frontentfernung (mil4=Inland .. mil7=Grenze) kommt jetzt aus
+     // AIParams und ist damit OPTIMIERBAR. Default {â€¦,4,6,8,8}: Inland klein, Front
+     // voll -> die Engine schiebt Ã¼berzÃ¤hlige Inland-Soldaten fortlaufend an die
+@@ -4912,6 +4915,13 @@ int AdvancedAIPlayer::totalMilitary() const
+     return n;
+ }
+ 
++bool AdvancedAIPlayer::lacksSoldiersAtFront() const
++{
++    return numStoredSoldiers() == 0 && helpers::containsIf(aii.getMilitaryBuildings(), [](const nobMilitary* building) {
++               return building->isNewBuilt() && building->getFrontierDistance() == FrontierDistance::Near;
++           });
++}
++
+ bool AdvancedAIPlayer::soldiersScarce() const
+ {
+     return AIParams::get().soldierBudget != 0 && soldiersAvailable() < 2 * totalMilitary();
+diff --git a/libs/s25main/ai/advai/AdvancedAIPlayer.h b/libs/s25main/ai/advai/AdvancedAIPlayer.h
+index 258ac79..a845308 100644
+--- a/libs/s25main/ai/advai/AdvancedAIPlayer.h
++++ b/libs/s25main/ai/advai/AdvancedAIPlayer.h
+@@ -635,6 +635,8 @@ private:
+     void clearHarborSpots();
+     /// Soldaten, die in Lagern statt in Militärgebäuden sitzen
+     unsigned numStoredSoldiers() const;
++    /// Steht an der Front ein fertiges Militärgebäude leer, weil kein Soldat mehr im Lager ist?
++    bool lacksSoldiersAtFront() const;
+     bool trySeaAttack();
+ 
+     bool placeNear(BuildingType bt, const std::vector<MapPoint>& centers, unsigned radius,
