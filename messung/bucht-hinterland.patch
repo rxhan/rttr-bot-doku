@@ -1,0 +1,30 @@
+diff --git a/libs/s25main/ai/advai/AIParams.h b/libs/s25main/ai/advai/AIParams.h
+index ee65df4..31500aa 100644
+--- a/libs/s25main/ai/advai/AIParams.h
++++ b/libs/s25main/ai/advai/AIParams.h
+@@ -125,7 +125,7 @@ struct AIParams
+     int idleSoldiers = 10;     // ab so vielen untätigen Soldaten in den Lagern rückt die Armee vor, 0 = aus
+     int advanceStrengthPct = 130; // und nur, wenn sie im Vergleich zum stärksten Gegner so stark ist
+     int concentrateSoldiers = 1;  // bei Übermacht entbehrliche Gebäude an der Front aufgeben
+-    int freeHinterland = 40; // ... und bei Übermacht im Hinterland, wenn höchstens so viel Land verloren geht, 0 = aus
++    int freeHinterland = 150; // ... und bei Übermacht im Hinterland, wenn höchstens so viel Land verloren geht, 0 = aus
+     int dominantStrengthPct = 300; // ab dieser Übermacht genügt für Angriffe dominantAttackPct, 0 = aus
+     int dominantAttackPct = 90;
+     int dominantHinterland = 150;    // ... und im Hinterland darf so viel Land samt Betrieben verloren gehen, 0 = aus
+diff --git a/libs/s25main/ai/advai/AdvancedAIPlayerSea.cpp b/libs/s25main/ai/advai/AdvancedAIPlayerSea.cpp
+index 70b50bf..144aa0d 100644
+--- a/libs/s25main/ai/advai/AdvancedAIPlayerSea.cpp
++++ b/libs/s25main/ai/advai/AdvancedAIPlayerSea.cpp
+@@ -186,8 +186,10 @@ bool AdvancedAIPlayer::fightsFromHarbors() const
+     const int minIdle = AIParams::get().harborArmy;
+     return minIdle > 0 && allowsSeaAttacks() && ggs.isEnabled(AddonId::SEA_ATTACK) && !aii.getHarbors().empty()
+            && idleSoldiers() >= minIdle
+-           && !helpers::containsIf(aii.getMilitaryBuildings(), [](const nobMilitary* building) {
+-                  return building->getFrontierDistance() == FrontierDistance::Near;
++           && !helpers::containsIf(aii.getMilitaryBuildings(), [&](const nobMilitary* building) {
++                  // Zu eroberten Gebäuden jenseits des Wassers kommt aus den Lagern ohnehin niemand
++                  return building->getFrontierDistance() == FrontierDistance::Near
++                         && isFlagConnected(building->getFlagPos());
+               });
+ }
+ 
