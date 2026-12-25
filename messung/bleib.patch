@@ -1,0 +1,14 @@
+diff --git a/libs/s25main/ai/advai/Tactics.cpp b/libs/s25main/ai/advai/Tactics.cpp
+index d0b3cf0..461cae9 100644
+--- a/libs/s25main/ai/advai/Tactics.cpp
++++ b/libs/s25main/ai/advai/Tactics.cpp
+@@ -119,6 +119,9 @@ bool TacticSelector::update(const Situation& situation)
+     {
+         if(best == *current_)
+             return false;
++        // Wer die Angriffe wieder verlangsamt, lässt dem Gegner Zeit zum Ausbauen
++        if(*current_ == Tactic::Pressure && best == Tactic::LandElite && scores[Tactic::Pressure] >= 0)
++            return false;
+         // Nicht mehr wählbare Taktiken und das bloße Abwarten sofort verlassen
+         const bool mustSwitch = scores[*current_] < 0 || *current_ == Tactic::SafeBuildup;
+         if(!mustSwitch
