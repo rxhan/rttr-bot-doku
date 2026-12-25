@@ -1,0 +1,101 @@
+diff --git a/libs/s25main/ai/advai/AIParams.h b/libs/s25main/ai/advai/AIParams.h
+index 5ae5f58..4553e6c 100644
+--- a/libs/s25main/ai/advai/AIParams.h
++++ b/libs/s25main/ai/advai/AIParams.h
+@@ -103,6 +103,8 @@ struct AIParams
+     int surplusBoards = 12;
+     int surplusSoldiersPerMil = 3;
+     unsigned milSpacingSurplus = 2;
++    int closeSoldiersPerMil = 8;
++    int closeWithoutBoards = 1; // bei vielen Soldaten auch ohne überzählige Bretter so eng bauen, 0 = aus
+ 
+     // Spiel nach der ersten Stunde, je 1 = an (Default), 0 = altes Verhalten (für A/B-Messung).
+     int miningPlan = 1;    // Bergwerke nach Erzvorrat im Umkreis setzen, doppelt so viel Kohle wie Eisen
+@@ -414,6 +416,8 @@ private:
+         getI("secondRowMinGain", p.secondRowMinGain);
+         getI("surplusSoldiersPerMil", p.surplusSoldiersPerMil);
+         getU("milSpacingSurplus", p.milSpacingSurplus);
++        getI("closeSoldiersPerMil", p.closeSoldiersPerMil);
++        getI("closeWithoutBoards", p.closeWithoutBoards);
+         getI("buildingsPerExtraSite", p.buildingsPerExtraSite);
+         getI("miningPlan", p.miningPlan);
+         getI("soldierBudget", p.soldierBudget);
+diff --git a/libs/s25main/ai/advai/AdvancedAIPlayer.cpp b/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
+index 8c44252..12112ac 100644
+--- a/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
++++ b/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
+@@ -1102,9 +1102,19 @@ unsigned AdvancedAIPlayer::militarySpacing() const
+ {
+     const AIParams& P = AIParams::get();
+     if(P.openingPlan == 0 || uncommittedMaterial().boards - openingBoardReserve_ < P.surplusBoards
+-       || soldiersAvailable() < P.surplusSoldiersPerMil * (numMilitary() + 1))
++       || !hasSurplusSoldiers())
+         return P.milSpacing;
+-    return std::min(P.milSpacing, P.milSpacingSurplus);
++    return closeMilitarySpacing();
++}
++
++unsigned AdvancedAIPlayer::closeMilitarySpacing() const
++{
++    return std::min(AIParams::get().milSpacing, AIParams::get().milSpacingSurplus);
++}
++
++bool AdvancedAIPlayer::hasSurplusSoldiers() const
++{
++    return soldiersAvailable() >= AIParams::get().surplusSoldiersPerMil * (numMilitary() + 1);
+ }
+ 
+ int AdvancedAIPlayer::staffableCount(BuildingType bt) const
+@@ -3583,7 +3593,7 @@ static unsigned milClaimRadius(const BuildingType bt)
+     }
+ }
+ 
+-bool AdvancedAIPlayer::placeMilitary(bool isOpeningBuilding)
++bool AdvancedAIPlayer::placeMilitary(bool isOpeningBuilding, bool closeTogether)
+ {
+     // GebÃ¤udewahl nach verfÃ¼gbarem Stein: stark bauen, aber auf kleinere
+     // Frontposten zurÃ¼ckfallen. Sonst blockiert ein fehlender Haus-/Turmplatz die
+@@ -3644,7 +3654,7 @@ bool AdvancedAIPlayer::placeMilitary(bool isOpeningBuilding)
+         buildTypes = {BuildingType::Barracks};
+ 
+     // Bestehende MilitÃ¤rpositionen (fÃ¼r AbstandsprÃ¼fung) sammeln.
+-    const unsigned milSpacing = militarySpacing();
++    const unsigned milSpacing = closeTogether ? closeMilitarySpacing() : militarySpacing();
+     std::vector<MapPoint> milPos;
+     for(const nobMilitary* mb : aii.getMilitaryBuildings())
+         milPos.push_back(mb->getPos());
+@@ -3968,6 +3978,11 @@ bool AdvancedAIPlayer::placeMilitary(bool isOpeningBuilding)
+         if(placed)
+             break;
+     }
++    // Lieber eng bauen als viele Soldaten im Lager warten lassen, auch wenn die Bretter knapp sind
++    if(!placed && numCands == 0 && !isOpeningBuilding && !closeTogether && AIParams::get().closeWithoutBoards != 0
++       && milSpacing > closeMilitarySpacing() && hasSurplusSoldiers()
++       && soldiersAvailable() >= AIParams::get().closeSoldiersPerMil * (numMilitary() + 1))
++        return placeMilitary(isOpeningBuilding, true);
+     if(!placed && numCands == 0 && !isOpeningBuilding && !scarce && !denseEnough && !waitsForSites)
+         placed = placeMilitaryInSecondRow(buildTypes);
+     // Ohne Erz im eigenen Land gibt es keine Waffen, dann lohnt sich auch eine lange Straße zu neuem Land
+diff --git a/libs/s25main/ai/advai/AdvancedAIPlayer.h b/libs/s25main/ai/advai/AdvancedAIPlayer.h
+index f2c6a90..7c8214e 100644
+--- a/libs/s25main/ai/advai/AdvancedAIPlayer.h
++++ b/libs/s25main/ai/advai/AdvancedAIPlayer.h
+@@ -179,6 +179,9 @@ private:
+     /// Mindestabstand zwischen Militärgebäuden: Wer Bretter und Soldaten übrig hat
+     /// (z.B. bei vielen Startwaren), baut dichter und nimmt schneller Land.
+     unsigned militarySpacing() const;
++    /// Abstand, wenn viele Soldaten auf Gebäude warten
++    unsigned closeMilitarySpacing() const;
++    bool hasSurplusSoldiers() const;
+     /// Höchstzahl an Gebäuden dieses Typs, für die es Arbeiter gibt oder sie sich
+     /// mit vorhandenem Werkzeug ausbilden lassen.
+     int staffableCount(BuildingType bt) const;
+@@ -332,7 +335,7 @@ private:
+     int wantedDonkeyBreeders() const;
+ 
+     // ---- Militär ----
+-    bool placeMilitary(bool isOpeningBuilding = false);
++    bool placeMilitary(bool isOpeningBuilding = false, bool closeTogether = false);
+     /// Ist an der Grenze kein Platz mehr, zählt auch einer weiter hinten, der noch freies Land gewinnt
+     bool placeMilitaryInSecondRow(const std::vector<BuildingType>& buildTypes);
+     void retireSafeInlandMilitary();
