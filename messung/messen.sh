@@ -17,6 +17,7 @@ bauen)
     git fetch -q origin "$2" && git checkout -q -f "$2" && git submodule update -q --init --recursive
     for v in $3; do
         git checkout -q -f -- libs tests
+        git clean -fdq -- libs tests # neue Dateien der vorigen Fassung
         [ $v = master ] || git apply "$kit/$v.patch"
         cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DRTTR_ENABLE_WERROR=OFF -DRTTR_BUILD_UPDATER=OFF > "$root/cmake.log" 2>&1
         nice cmake --build build --target ai-battle > "$root/build-$v.log" 2>&1
