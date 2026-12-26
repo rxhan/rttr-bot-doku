@@ -1,0 +1,307 @@
+diff --git a/libs/s25main/ai/advai/AIParams.h b/libs/s25main/ai/advai/AIParams.h
+index 7c9f394..96f7312 100644
+--- a/libs/s25main/ai/advai/AIParams.h
++++ b/libs/s25main/ai/advai/AIParams.h
+@@ -93,10 +93,15 @@ struct AIParams
+     int shipsPerSea = 2; // so viele Schiffe auf jedem Meer zum Gegner, Angriffe nur mit Schiff dort, 0 = aus
+     int concentrateOverseas = 1; // Hinterland auch dann räumen, wenn die Front jenseits des Meeres liegt
+     int reserveStock = 8;        // so viele Bretter und Steine auch in einem zweiten Lager halten, 0 = aus
+-    int replaceLastSawmill = 1;  // Bretter zuerst in ein neues Sägewerk, wenn fast alle verloren sind
+-    int woodScarce = 10;         // bei weniger Holz in Aussicht zählt für Holzfäller und Förster nicht mehr der Weg
+-    int woodReserve = 6;         // so viele Bretter müssen nach einem anderen Bau noch in Aussicht sein
+-    int foresterMinSpots = 8;    // so viele Pflanzplätze braucht ein neuer Förster wirklich
++    int frontStorehouseDistance =
++      30; // liegt das nächste Lager weiter hinter der Spitze zurück, dort eines bauen, 0 = aus
++    int frontStorehouseStock = 20;   // so viele Bretter und Steine kommen in dieses Lager
++    int frontStorehouseLead = 30;    // ... wenn es so viel näher am Gegner liegt als das Hauptquartier
++    int frontStorehouseMinEnemy = 0; // ... und solange der Gegner noch so weit weg ist
++    int replaceLastSawmill = 1;      // Bretter zuerst in ein neues Sägewerk, wenn fast alle verloren sind
++    int woodScarce = 10;      // bei weniger Holz in Aussicht zählt für Holzfäller und Förster nicht mehr der Weg
++    int woodReserve = 6;      // so viele Bretter müssen nach einem anderen Bau noch in Aussicht sein
++    int foresterMinSpots = 8; // so viele Pflanzplätze braucht ein neuer Förster wirklich
+     int woodcuttersPerForester = 2;    // Holzfäller je Förster auf der ganzen Karte. Mit 3 fehlt bald Holz
+     int foresterMinWoodcutters = 2;    // so viele Holzfäller braucht jeder Förster in seinem Umkreis, 0 = egal
+     int foresterWoodcutterShare = 100; // ... und dieser Anteil daran in Prozent, wenn andere Förster sie mitversorgen
+@@ -472,6 +477,10 @@ private:
+         getI("shipsPerSea", p.shipsPerSea);
+         getI("concentrateOverseas", p.concentrateOverseas);
+         getI("reserveStock", p.reserveStock);
++        getI("frontStorehouseDistance", p.frontStorehouseDistance);
++        getI("frontStorehouseStock", p.frontStorehouseStock);
++        getI("frontStorehouseLead", p.frontStorehouseLead);
++        getI("frontStorehouseMinEnemy", p.frontStorehouseMinEnemy);
+         getI("woodScarce", p.woodScarce);
+         getI("woodReserve", p.woodReserve);
+         getI("foresterMinSpots", p.foresterMinSpots);
+diff --git a/libs/s25main/ai/advai/AdvancedAIPlayer.cpp b/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
+index af4b1a3..ea18b26 100644
+--- a/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
++++ b/libs/s25main/ai/advai/AdvancedAIPlayer.cpp
+@@ -3242,6 +3242,7 @@ void AdvancedAIPlayer::runExpansion()
+     buildLookoutTower();
+     manageCatapults();
+     buildSiegeCatapults();
++    manageFrontStorehouse();
+ 
+     // Bis zu N MilitÃ¤rgebÃ¤ude pro Tick (Territorium schneller ausdehnen) â€“ tunebar.
+     const int per = AIParams::get().expandPerTick + profile_.expandPerTickBonus;
+diff --git a/libs/s25main/ai/advai/AdvancedAIPlayer.h b/libs/s25main/ai/advai/AdvancedAIPlayer.h
+index 554e155..9fddec8 100644
+--- a/libs/s25main/ai/advai/AdvancedAIPlayer.h
++++ b/libs/s25main/ai/advai/AdvancedAIPlayer.h
+@@ -53,6 +53,19 @@ class Base;
+ 
+ namespace advai {
+ 
++/// Nachschub, den das Lager an der Spitze reihum sammelt
++enum class FrontSupply
++{
++    None,
++    Soldiers,
++    Stones,
++    Boards
++};
++constexpr auto maxEnumValue(FrontSupply)
++{
++    return FrontSupply::Boards;
++}
++
+ class AdvancedAIPlayer final : public AIPlayer
+ {
+ public:
+@@ -104,6 +117,21 @@ private:
+     /// Pflanzt ein Förster hier in einen Wald, der gerade gerodet wird?
+     bool isNearClearing(MapPoint pt) const;
+ 
++    // ---- Nachschub für den Vormarsch (AdvancedAIPlayerAdvance.cpp) ----
++    /// Hält Baumaterial und Soldaten in einem Lager an der Spitze des eigenen Landes bereit
++    void manageFrontStorehouse();
++    /// Sucht das Lager an der Spitze. Liegt keines nah genug, baut es dort eines
++    void findFrontStorehouse();
++    void buildFrontStorehouse(const std::vector<unsigned>& enemyDistances, unsigned maxDistance);
++    void gatherAtFront();
++    FrontSupply gatheredAtFront_ = FrontSupply::None;                  // das sammelt das Lager an der Spitze gerade
++    helpers::EnumArray<unsigned, FrontSupply> gatheredAtFrontGF_ = {}; // ab wann zuletzt
++    unsigned gatheringSinceGF_ = 0;
++    MapPoint gatheringPos_ = MapPoint::invalid();
++    const nobBaseWarehouse* frontStorehouse() const;
++    MapPoint frontStorehousePos_ = MapPoint::invalid();
++    unsigned nextFrontStorehouseGF_ = 0;
++
+     // ---- Wald und Granit als Hindernis (AdvancedAIPlayerForest.cpp) ----
+     /// Wäre hier Platz für eine Hütte, wenn keine Bäume, Steine oder Gebäude im Weg wären?
+     bool isBuildableWithoutObstacles(MapPoint pt) const;
+diff --git a/libs/s25main/ai/advai/AdvancedAIPlayerAdvance.cpp b/libs/s25main/ai/advai/AdvancedAIPlayerAdvance.cpp
+new file mode 100644
+index 0000000..490873d
+--- /dev/null
++++ b/libs/s25main/ai/advai/AdvancedAIPlayerAdvance.cpp
+@@ -0,0 +1,179 @@
++// AdvancedAIPlayer – Nachschub für den Vormarsch an Land. Siehe AdvancedAIPlayer.h.
++//
++// Auf großen Karten entsteht jedes neue Militärgebäude weit vom nächsten Lager. Dann dauert es länger, bis Bretter,
++// Steine und Soldaten dort ankommen, als der Bau selbst. Ein Lager an der Spitze des eigenen Landes hält sie bereit.
++//
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include "AIParams.h"
++#include "AdvancedAIPlayer.h"
++
++#include "RttrForeachPt.h"
++#include "ai/AIInterface.h"
++#include "buildings/noBuildingSite.h"
++#include "buildings/nobBaseWarehouse.h"
++#include "buildings/nobHQ.h"
++#include "buildings/nobMilitary.h"
++#include "helpers/EnumRange.h"
++#include "helpers/containerUtils.h"
++#include "world/GameWorldBase.h"
++#include "gameTypes/BuildingQuality.h"
++#include "gameTypes/InventorySetting.h"
++#include "gameTypes/JobTypes.h"
++
++#include <algorithm>
++#include <climits>
++
++namespace advai {
++
++const nobBaseWarehouse* AdvancedAIPlayer::frontStorehouse() const
++{
++    const auto& warehouses = aii.getStorehouses();
++    const auto it =
++      helpers::findIf(warehouses, [&](const nobBaseWarehouse* wh) { return wh->getPos() == frontStorehousePos_; });
++    return it == warehouses.end() ? nullptr : *it;
++}
++
++void AdvancedAIPlayer::manageFrontStorehouse()
++{
++    constexpr unsigned kInterval = 500;
++    if(AIParams::get().frontStorehouseDistance <= 0 || currentGF_ < nextFrontStorehouseGF_)
++        return;
++    nextFrontStorehouseGF_ = currentGF_ + kInterval;
++    frontStorehousePos_ = MapPoint::invalid();
++    // Wer unterlegen ist, verlöre das Lager an der Grenze samt Inhalt
++    if(!hasEnemyOnlyBySea() && isSuperior())
++        findFrontStorehouse();
++    gatherAtFront();
++}
++
++void AdvancedAIPlayer::findFrontStorehouse()
++{
++    const std::vector<unsigned> enemyDistances = walkDistancesToEnemy();
++    const auto distanceToEnemy = [&](const MapPoint pt) { return enemyDistances[gwb.getIdx(pt)]; };
++    unsigned closest = UINT_MAX;
++    for(const nobMilitary* building : aii.getMilitaryBuildings())
++    {
++        if(!building->isNewBuilt() && !isCutOff(building->getFlagPos()))
++            closest = std::min(closest, distanceToEnemy(building->getFlagPos()));
++    }
++    if(closest == UINT_MAX)
++        return;
++    // Nah am Gegner reicht das Land nicht mehr für ein weiteres
++    constexpr unsigned kMinEnemyDistance = 25;
++    constexpr unsigned kFrontDepth = 15;
++    if(closest < static_cast<unsigned>(std::max(0, AIParams::get().frontStorehouseMinEnemy)))
++        return;
++    // Der Umweg über das Lager lohnt sich nur, wenn es viel näher am Gegner liegt als das Hauptquartier
++    const nobHQ* hq = aii.getHeadquarter();
++    const unsigned hqDistance = hq ? distanceToEnemy(hq->getFlagPos()) : UINT_MAX;
++    const auto lead = static_cast<unsigned>(std::max(0, AIParams::get().frontStorehouseLead));
++    if(hqDistance < closest + lead)
++        return;
++    const nobBaseWarehouse* nearest = nullptr;
++    for(const nobBaseWarehouse* wh : aii.getStorehouses())
++    {
++        if(!isCutOff(wh->getFlagPos())
++           && (!nearest || distanceToEnemy(wh->getFlagPos()) < distanceToEnemy(nearest->getFlagPos())))
++            nearest = wh;
++    }
++    const unsigned maxDistance = closest + static_cast<unsigned>(AIParams::get().frontStorehouseDistance);
++    if(nearest && distanceToEnemy(nearest->getFlagPos()) <= maxDistance)
++    {
++        // Hauptquartier und Häfen haben ihre eigenen Aufgaben
++        if(nearest->getBuildingType() == BuildingType::Storehouse
++           && distanceToEnemy(nearest->getFlagPos()) + lead <= hqDistance)
++            frontStorehousePos_ = nearest->getPos();
++        return;
++    }
++    if(closest >= kMinEnemyDistance && hasIdleArmy() && countSites(BuildingType::Storehouse) == 0
++       && canAfford(BuildingType::Storehouse))
++        buildFrontStorehouse(enemyDistances, std::min(closest + kFrontDepth, hqDistance - lead));
++}
++
++void AdvancedAIPlayer::buildFrontStorehouse(const std::vector<unsigned>& enemyDistances, const unsigned maxDistance)
++{
++    constexpr int kMaxTries = 8;
++    std::vector<std::pair<unsigned, MapPoint>> spots;
++    RTTR_FOREACH_PT(MapPoint, gwb.getSize())
++    {
++        const unsigned distance = enemyDistances[gwb.getIdx(pt)];
++        if(aii.isOwnTerritory(pt) && distance <= maxDistance
++           && canUseBq(aii.getBuildingQuality(pt), BuildingQuality::House) && !isKnownUnreachable(pt)
++           && !isNearPendingSite(pt) && !isReservedForHarbor(BuildingType::Storehouse, pt)
++           && !isCutOff(gwb.getNeighbour(pt, Direction::SouthEast)))
++            spots.emplace_back(distance, pt);
++    }
++    std::stable_sort(spots.begin(), spots.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
++    int tries = 0;
++    for(const auto& spot : spots)
++    {
++        if(placeAt(BuildingType::Storehouse, spot.second))
++            return;
++        unreachableSites_[gwb.getIdx(spot.second)] = currentGF_;
++        if(++tries >= kMaxTries)
++            return;
++    }
++}
++
++void AdvancedAIPlayer::gatherAtFront()
++{
++    // Ein Lager fordert nur alle 80 GF etwas an, und Waren immer vor Soldaten. Was unterwegs ist, zählt noch nicht zum
++    // Bestand: Deshalb reihum für kurze Zeit eines nach dem anderen sammeln und dann auf die Lieferung warten
++    constexpr unsigned kGatherGF = 1500;
++    constexpr unsigned kDeliveryGF = 5000;
++    const nobBaseWarehouse* front = frontStorehouse();
++    if(!front)
++        gatheredAtFront_ = FrontSupply::None;
++    else if(gatheredAtFront_ == FrontSupply::None || currentGF_ >= gatheringSinceGF_ + kGatherGF)
++    {
++        const auto wanted = static_cast<unsigned>(std::max(0, AIParams::get().frontStorehouseStock));
++        // Daheim muss genug für die Wirtschaft bleiben
++        const auto isAvailable = [&](const GoodType good) {
++            return helpers::containsIf(aii.getStorehouses(), [&](const nobBaseWarehouse* wh) {
++                return wh != front && wh->getNumRealWares(good) >= 2 * wanted;
++            });
++        };
++        const auto isLacking = [&](const FrontSupply supply) {
++            switch(supply)
++            {
++                case FrontSupply::Soldiers: return front->getNumSoldiers() < wanted && hasIdleArmy();
++                case FrontSupply::Boards:
++                    return front->getNumRealWares(GoodType::Boards) < wanted && isAvailable(GoodType::Boards);
++                case FrontSupply::Stones:
++                    return front->getNumRealWares(GoodType::Stones) < wanted && isAvailable(GoodType::Stones);
++                default: return false;
++            }
++        };
++        gatheredAtFront_ = FrontSupply::None;
++        for(const FrontSupply supply : helpers::enumRange<FrontSupply>())
++        {
++            // Hat das Lager gewechselt, ist dorthin noch nichts unterwegs
++            const bool isDelivered =
++              gatheringPos_ != front->getPos() || currentGF_ >= gatheredAtFrontGF_[supply] + kDeliveryGF;
++            if(!isLacking(supply) || !isDelivered)
++                continue;
++            if(gatheringPos_ != front->getPos())
++            {
++                gatheringPos_ = front->getPos();
++                gatheredAtFrontGF_ = {};
++            }
++            gatheredAtFront_ = supply;
++            gatheredAtFrontGF_[supply] = gatheringSinceGF_ = currentGF_;
++            break;
++        }
++    }
++    for(const nobBaseWarehouse* wh : aii.getStorehouses())
++    {
++        if(wh->getBuildingType() != BuildingType::Storehouse)
++            continue;
++        const InventorySetting desired = wh == front && gatheredAtFront_ == FrontSupply::Soldiers ?
++                                           InventorySetting(EInventorySetting::Collect) :
++                                           InventorySetting();
++        for(const Job rank : SOLDIER_JOBS)
++            if(wh->getInventorySetting(rank) != desired)
++                aii.SetInventorySetting(wh->getPos(), rank, desired);
++    }
++}
++
++} // namespace advai
+diff --git a/libs/s25main/ai/advai/AdvancedAIPlayerForest.cpp b/libs/s25main/ai/advai/AdvancedAIPlayerForest.cpp
+index 2192ab6..e34a4d1 100644
+--- a/libs/s25main/ai/advai/AdvancedAIPlayerForest.cpp
++++ b/libs/s25main/ai/advai/AdvancedAIPlayerForest.cpp
+@@ -854,6 +854,7 @@ void AdvancedAIPlayer::spreadBuildingMaterial()
+     if(reserve == 0)
+         return;
+     // Häfen brauchen das Material selbst, für Schiffe und Expeditionen
++    const nobBaseWarehouse* front = frontStorehouse();
+     const bool isAllowed = !hasEnemyOnlyBySea() && total(BuildingType::HarborBuilding) == 0;
+     for(const GoodType good : {GoodType::Boards, GoodType::Stones})
+     {
+@@ -868,8 +869,14 @@ void AdvancedAIPlayer::spreadBuildingMaterial()
+                 second = wh;
+         }
+         // Erst, wenn der Bau dadurch nicht ins Stocken gerät
+-        const bool isNeeded = isAllowed && second && second->getNumRealWares(good) < reserve
+-                              && largest->getNumRealWares(good) >= 4 * reserve;
++        bool isNeeded = isAllowed && second && second->getNumRealWares(good) < reserve
++                        && largest->getNumRealWares(good) >= 4 * reserve;
++        // Das Lager an der Spitze geht vor
++        if(front)
++        {
++            second = front;
++            isNeeded = gatheredAtFront_ == (good == GoodType::Boards ? FrontSupply::Boards : FrontSupply::Stones);
++        }
+         for(const nobBaseWarehouse* wh : aii.getStorehouses())
+         {
+             if(wh->getBuildingType() == BuildingType::HarborBuilding)
