@@ -1,6 +1,7 @@
 #!/bin/bash
 # messen.sh bauen COMMIT "FASSUNGEN"   baut je Fassung COMMIT + FASSUNG.patch, "master" ohne Patch
 # messen.sh spielen NAME "FASSUNGEN" "SAATEN" "KARTEN" STARTWAREN PARALLEL
+# messen.sh echt NAME "FASSUNGEN" "SAATEN" PARALLEL   spielt die 16 mitgelieferten Seekarten auf beiden Plätzen
 # messen.sh auswerten NAME A B         vergleicht zwei Fassungen
 # Alles liegt unter $HOME/mess-rr2w1v
 set -eu
@@ -34,6 +35,21 @@ spielen)
         n="$root/erg/$name/$v/$k-$t-p$p-s$s"
         [ -s "$n.json" ] || echo "nice bin/ab-$v -q -m $root/karten/$k/$t.swd $ais --sea_attack --start_wares $waren --random_init $s --random_ai_init $s --maxGF 288000 --result $n.json > $n.log 2>&1"
     done; done; done; done; done | xargs -P "$7" -d '\n' -I{} sh -c "{}"
+    ;;
+echt)
+    name=$2
+    mkdir -p "$root/karten/echt"
+    for m in DatAsync FalkLand Insulaner LANDUNG2 Landung Mapception MudPuddles4 Rtribes TrockeneMitte Watawais anywayz coofde dv016rmp islandbyisland midorfeed tupai; do
+        f=$(find "$root/src/data/RTTR/MAPS" -name "$m.swd" -o -name "$m.wld" | head -1)
+        cp "$f" "$root/karten/echt/$m.swd"
+    done
+    for v in $3; do mkdir -p "$root/erg/$name/$v"; done
+    cd "$root/src/build"
+    for s in $4; do for f in "$root"/karten/echt/*.swd; do for p in 1 2; do for v in $3; do
+        ais="--ai advai --ai aijh"; [ $p = 2 ] && ais="--ai aijh --ai advai"
+        n="$root/erg/$name/$v/real-$(basename "$f" .swd)-p$p-s$s"
+        [ -s "$n.json" ] || echo "nice bin/ab-$v -q -m $f $ais --sea_attack --start_wares normal --random_init $s --random_ai_init $s --maxGF 288000 --result $n.json > $n.log 2>&1"
+    done; done; done; done | xargs -P "$5" -d '\n' -I{} sh -c "{}"
     ;;
 auswerten)
     python3 - "$root/erg/$2" "$3" "$4" <<'P'
