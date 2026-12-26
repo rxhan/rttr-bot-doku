@@ -682,10 +682,17 @@ index 09c8f8a..43da5f7 100644
      mutable unsigned roadLandGF_ = 0;    ///< Stand von roadLand_
      unsigned nextSeaAttackGF_ = 0;
 diff --git a/libs/s25main/ai/advai/AdvancedAIPlayerForest.cpp b/libs/s25main/ai/advai/AdvancedAIPlayerForest.cpp
-index 9b08ab3..ebf8fda 100644
+index 9b08ab3..38ebdaa 100644
 --- a/libs/s25main/ai/advai/AdvancedAIPlayerForest.cpp
 +++ b/libs/s25main/ai/advai/AdvancedAIPlayerForest.cpp
-@@ -21,6 +21,7 @@
+@@ -15,12 +15,14 @@
+ #include "ai/AIInterface.h"
+ #include "buildings/noBuildingSite.h"
+ #include "buildings/nobHQ.h"
++#include "buildings/nobHarborBuilding.h"
+ #include "buildings/nobMilitary.h"
+ #include "buildings/nobUsual.h"
+ #include "figures/nofForester.h"
  #include "helpers/EnumRange.h"
  #include "helpers/containerUtils.h"
  #include "pathfinding/PathConditionHuman.h"
@@ -693,7 +700,7 @@ index 9b08ab3..ebf8fda 100644
  #include "world/GameWorldBase.h"
  #include "nodeObjs/noTree.h"
  #include "gameTypes/BuildingQuality.h"
-@@ -32,6 +33,7 @@
+@@ -32,6 +34,7 @@
  #include <array>
  #include <climits>
  #include <cstdlib>
@@ -701,7 +708,25 @@ index 9b08ab3..ebf8fda 100644
  #include <numeric>
  #include <unordered_map>
  
-@@ -110,6 +112,98 @@ bool AdvancedAIPlayer::isHemmedIn() const
+@@ -54,8 +57,15 @@ bool AdvancedAIPlayer::isBuildableWithoutObstacles(MapPoint pt) const
+ std::vector<MapPoint> AdvancedAIPlayer::positionsOf(BuildingType bt) const
+ {
+     std::vector<MapPoint> result;
+-    for(const nobUsual* bld : aii.getBuildings(bt))
+-        result.push_back(bld->getPos());
++    if(bt == BuildingType::HarborBuilding)
++    {
++        for(const nobHarborBuilding* harbor : aii.getHarbors())
++            result.push_back(harbor->getPos());
++    } else
++    {
++        for(const nobUsual* bld : aii.getBuildings(bt))
++            result.push_back(bld->getPos());
++    }
+     for(const noBuildingSite* site : aii.getBuildingSites())
+         if(site->getBuildingType() == bt)
+             result.push_back(site->getPos());
+@@ -110,6 +120,98 @@ bool AdvancedAIPlayer::isHemmedIn() const
      return !hasRoomForMilitary_ && totalMilitary() < kFewMilitary;
  }
  
@@ -800,7 +825,7 @@ index 9b08ab3..ebf8fda 100644
  void AdvancedAIPlayer::clearMilitarySites(bool foundMilitarySite)
  {
      const int maxHuts = AIParams::get().siteClearers;
-@@ -117,9 +211,10 @@ void AdvancedAIPlayer::clearMilitarySites(bool foundMilitarySite)
+@@ -117,9 +219,10 @@ void AdvancedAIPlayer::clearMilitarySites(bool foundMilitarySite)
      if(maxHuts <= 0 || !openingPlaced_ || currentGF_ < nextSiteClearingGF_)
          return;
      blockingTrees_.clear();
@@ -814,7 +839,7 @@ index 9b08ab3..ebf8fda 100644
          return;
      nextSiteClearingGF_ = currentGF_ + kInterval;
  
-@@ -133,15 +228,45 @@ void AdvancedAIPlayer::clearMilitarySites(bool foundMilitarySite)
+@@ -133,15 +236,45 @@ void AdvancedAIPlayer::clearMilitarySites(bool foundMilitarySite)
          if(numBlocked[gwb.getIdx(pt)]++ == 0)
              obstacles.push_back(pt);
      };
@@ -862,7 +887,7 @@ index 9b08ab3..ebf8fda 100644
              // Zum freien Platz führt keine Straße
              for(const MapPoint n : collectPoints(flag, 2))
                  if(isTree(n))
-@@ -156,6 +281,7 @@ void AdvancedAIPlayer::clearMilitarySites(bool foundMilitarySite)
+@@ -156,6 +289,7 @@ void AdvancedAIPlayer::clearMilitarySites(bool foundMilitarySite)
                  add(blockedByGranite, granite, n);
      }
      blockingTrees_ = trees;
@@ -870,7 +895,7 @@ index 9b08ab3..ebf8fda 100644
  
      clearObstacles(BuildingType::Woodcutter, trees, blockedByTree, maxHuts);
      clearObstacles(BuildingType::Quarry, granite, blockedByGranite, maxHuts);
-@@ -270,8 +396,33 @@ void AdvancedAIPlayer::buildFirstBrewery()
+@@ -270,8 +404,33 @@ void AdvancedAIPlayer::buildFirstBrewery()
         || !canAfford(brewery) || buildBuilding(brewery) || !isFirstBreweryUrgent() || currentGF_ < nextGiveUpGF_)
          return;
      // Ohne Bier nützt keine Schmiede etwas, von den anderen genügt vorerst einer
@@ -906,7 +931,7 @@ index 9b08ab3..ebf8fda 100644
      {
          const auto& buildings = aii.getBuildings(bt);
          if(buildings.size() < 2)
-@@ -293,7 +444,8 @@ std::optional<MapPoint> AdvancedAIPlayer::clearObstacles(BuildingType bt, std::v
+@@ -293,7 +452,8 @@ std::optional<MapPoint> AdvancedAIPlayer::clearObstacles(BuildingType bt, std::v
      if(obstacles.empty() || !aii.canBuildBuildingtype(bt) || !canAfford(bt) || total(bt) >= staffableCount(bt))
          return std::nullopt;
      constexpr unsigned kWorkRadius = 6;
@@ -916,7 +941,7 @@ index 9b08ab3..ebf8fda 100644
      constexpr int kMinValue = 3;
      constexpr int kMaxTries = 8;
      const auto type = bt == BuildingType::Quarry ? NodalObjectType::Granite : NodalObjectType::Tree;
-@@ -342,7 +494,7 @@ std::optional<MapPoint> AdvancedAIPlayer::clearObstacles(BuildingType bt, std::v
+@@ -342,7 +502,7 @@ std::optional<MapPoint> AdvancedAIPlayer::clearObstacles(BuildingType bt, std::v
                 || isKnownUnreachable(pt) || isNearPendingSite(pt) || isReservedForHarbor(bt, pt)
                 || isCutOff(gwb.getNeighbour(pt, Direction::SouthEast)) || !placementAllowed(bt, pt)
                 || std::any_of(huts.begin(), huts.end(),
